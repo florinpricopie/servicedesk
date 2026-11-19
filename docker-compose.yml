@@ -1,0 +1,77 @@
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-servicedesk}
+      POSTGRES_USER: ${POSTGRES_USER:-servicedesk}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-servicedesk}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    ports:
+      - "127.0.0.1:5433:5432"
+
+  backend:
+    build:
+      context: ./backend
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB:-servicedesk};Username=${POSTGRES_USER:-servicedesk};Password=${POSTGRES_PASSWORD:-servicedesk}
+      Jwt__Key: ${JWT_KEY:-local-development-only-change-this-signing-key}
+      Cors__AllowedOrigins__0: http://localhost:5173
+      SeedDemoData: "true"
+      Stripe__SecretKey: ${STRIPE_SECRET_KEY:-}
+      Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET:-}
+      Stripe__SuccessUrl: ${STRIPE_SUCCESS_URL:-http://localhost:5173/?checkout=success}
+      Stripe__CancelUrl: ${STRIPE_CANCEL_URL:-http://localhost:5173/?checkout=cancelled}
+      Stripe__AmountMinor: ${STRIPE_AMOUNT_MINOR:-2500}
+      Stripe__Currency: ${STRIPE_CURRENCY:-ron}
+      Stripe__CreditsPerPurchase: ${STRIPE_CREDITS_PER_PURCHASE:-5}
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8080:8080"
+
+  ef:
+    image: mcr.microsoft.com/dotnet/sdk:10.0.404
+    profiles: [tools]
+    working_dir: /work
+    entrypoint: ["/bin/sh", "/source/docker/ef-entrypoint.sh"]
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=${POSTGRES_DB:-servicedesk};Username=${POSTGRES_USER:-servicedesk};Password=${POSTGRES_PASSWORD:-servicedesk}
+    volumes:
+      - ./backend:/source:ro
+      - ./backend/ServiceDesk.Infrastructure/Persistence/Migrations:/work/ServiceDesk.Infrastructure/Persistence/Migrations
+    depends_on:
+      db:
+        condition: service_healthy
+
+  stripe:
+    image: stripe/stripe-cli:v1.55.11
+    profiles: [payments]
+    environment:
+      STRIPE_API_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_DEVICE_NAME: servicedesk-local
+      STRIPE_NO_AUTO_UPDATE: "1"
+    command: ["listen", "--events", "checkout.session.completed", "--forward-to", "http://backend:8080/api/billing/webhook", "--skip-update", "--color", "off"]
+    depends_on:
+      - backend
+
+  frontend:
+    build:
+      context: ./frontend
+    environment:
+      VITE_PROXY_TARGET: http://backend:8080
+    depends_on:
+      - backend
+    ports:
+      - "127.0.0.1:5173:5173"
+
+volumes:
+  postgres_data:

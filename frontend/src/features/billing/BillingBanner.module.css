@@ -1,0 +1,27 @@
+.banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 16px;
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  background: var(--color-surface-accent);
+  font-size: 14px;
+}
+
+.balance {
+  flex: 1 1 230px;
+}
+
+.balance p {
+  margin-top: 2px;
+  color: #4c6053;
+  font-size: 13px;
+}
+
+.checkout {
+  min-height: 44px;
+  font-size: 13px;
+}

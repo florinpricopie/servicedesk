@@ -1,0 +1,128 @@
+.heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.heading h1 {
+  font-family: inherit;
+  font-size: clamp(26px, 4vw, 36px);
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+.newRequest {
+  min-height: 44px;
+  font-size: 14px;
+}
+
+.list {
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background: var(--color-surface);
+}
+
+.filters {
+  padding: clamp(12px, 2vw, 20px);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+}
+
+.requestColumn {
+  width: 40%;
+}
+
+.table :is(th, td) {
+  padding: 14px clamp(12px, 2vw, 20px);
+  border-top: 1px solid #e6ece6;
+  overflow-wrap: anywhere;
+}
+
+.table th {
+  background: var(--color-surface-muted);
+  color: var(--color-text-secondary);
+  font-size: 13px;
+}
+
+.table td {
+  color: var(--color-text-secondary);
+  font-size: 14px;
+}
+
+.table tbody tr {
+  cursor: pointer;
+}
+
+.table tbody tr:is(:hover, :focus-within) {
+  background: #f4f8f4;
+}
+
+.table tbody tr:last-child td:first-child {
+  border-bottom-left-radius: 12px;
+}
+
+.table tbody tr:last-child td:last-of-type {
+  border-bottom-right-radius: 12px;
+}
+
+.requestTitle {
+  padding: 0;
+  border: 0;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--color-accent-strong);
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.requestTitle:hover {
+  text-decoration: underline;
+}
+
+.requestTitle:focus-visible {
+  outline: 2px solid var(--color-accent);
+}
+
+.requestMeta {
+  display: block;
+  margin-top: 4px;
+  color: #52665a;
+  font-size: 12px;
+}
+
+.empty {
+  padding: 36px 16px;
+  border-top: 1px solid #e6ece6;
+  color: #4c6053;
+  text-align: center;
+  font-size: 14px;
+}
+
+.empty h2 {
+  margin-bottom: 4px;
+  color: #25372d;
+  font-size: 16px;
+}
+
+@media (max-width: 720px) {
+  .requestColumn {
+    width: auto;
+  }
+
+  .detailColumn {
+    display: none;
+  }
+
+  .table tbody tr:last-child td:nth-child(2) {
+    border-bottom-right-radius: 12px;
+  }
+}

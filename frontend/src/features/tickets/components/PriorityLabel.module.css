@@ -1,0 +1,21 @@
+.priority {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+
+.priority-High svg {
+  color: #d9886c;
+}
+
+.priority-Low svg {
+  color: #7aa7cb;
+}
+
+.priority-equal {
+  font-weight: 700;
+  color: #c6a263;
+  font-size: 14px;
+}

@@ -1,0 +1,17 @@
+.notice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 18px;
+  padding: 14px 16px;
+  border: 1px solid #e5ece4;
+  border-radius: 10px;
+  background: #f5f9f3;
+  font-size: 12px;
+}
+
+.notice p { flex: 1 1 220px; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions button { min-height: 34px; font-size: 11px; }

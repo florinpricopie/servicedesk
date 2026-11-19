@@ -1,0 +1,59 @@
+.notification-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  text-align: left;
+  padding: 16px 23px;
+  border: 0;
+  border-top: 1px solid #f1f3f1;
+  background: var(--color-surface);
+}
+
+.notification-row:hover {
+  background: #f9fbf9;
+}
+
+.notification-row>span:nth-child(2) {
+  flex: 1;
+}
+
+.notification-row strong {
+  display: block;
+}
+
+.notification-row small {
+  display: block;
+}
+
+.notification-row strong {
+  font-size: 11px;
+  color: #536259;
+}
+
+.notification-row small {
+  font-size: 10px;
+  color: #a8b5ab;
+  margin-top: 5px;
+}
+
+.notification-row>svg {
+  color: #bec9c0;
+}
+
+.notification-row>i {
+  width: 7px;
+  height: 7px;
+  background: #6ca17c;
+  border-radius: 50%;
+}
+
+.notification-icon {
+  width: 36px;
+  height: 36px;
+  display: grid;
+  place-items: center;
+  border-radius: 9px;
+  background: #f1f6f1;
+  color: #86a58e;
+}

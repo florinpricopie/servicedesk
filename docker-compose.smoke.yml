@@ -1,0 +1,32 @@
+# Use only with the normal Compose file and a unique project name. The smoke
+# database is temporary; no existing PostgreSQL volume or host port is used.
+services:
+  db:
+    environment:
+      POSTGRES_DB: servicedesk_smoke
+      POSTGRES_USER: servicedesk_smoke
+      POSTGRES_PASSWORD: servicedesk_smoke
+    ports: !reset []
+    volumes: !reset []
+    tmpfs:
+      - /var/lib/postgresql/data
+
+  backend:
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=servicedesk_smoke;Username=servicedesk_smoke;Password=servicedesk_smoke
+      Jwt__Key: smoke-test-only-signing-key-at-least-32-bytes
+      SeedDemoData: "true"
+      Stripe__SecretKey: ""
+      Stripe__WebhookSecret: ""
+    ports: !reset []
+
+  ef:
+    environment:
+      ConnectionStrings__Default: Host=db;Port=5432;Database=servicedesk_smoke;Username=servicedesk_smoke;Password=servicedesk_smoke
+
+  stripe:
+    environment:
+      STRIPE_API_KEY: ""
+
+  frontend:
+    ports: !reset []

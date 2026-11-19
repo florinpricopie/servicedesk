@@ -1,0 +1,41 @@
+# Local configuration (example files are safe to commit)
+.env
+.env.*
+!.env.example
+!.env.*.example
+**/.env
+**/.env.*
+!**/.env.example
+!**/.env.*.example
+
+# IDE and OS
+.DS_Store
+.idea/
+.vs/
+.vscode/
+*.user
+*.suo
+
+# .NET
+**/bin/
+**/obj/
+**/TestResults/
+**/coverage/
+
+# Node and frontend
+**/node_modules/
+**/dist/
+**/.vite/
+**/coverage/
+*.tsbuildinfo
+
+# Local data and logs
+*.db
+*.sqlite
+*.sqlite3
+*.log
+
+# Local CI reports and database backups
+artifacts/
+backups/
+*.dump

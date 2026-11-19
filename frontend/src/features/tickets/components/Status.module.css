@@ -1,0 +1,32 @@
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: 20px;
+  padding: 5px 8px;
+  font-size: 12px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.status i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.status-Open {
+  color: #75541f;
+  background: #fbf5e9;
+}
+
+.status-InProgress {
+  color: #3c5f92;
+  background: #eef3fc;
+}
+
+.status-Resolved {
+  color: #326749;
+  background: #ebf6ee;
+}
