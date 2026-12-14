@@ -1,10 +1,9 @@
 import { useCallback, useRef } from 'react';
-import { useSession } from '../../features/auth/useSession';
-import { useBilling, useBillingStatus } from '../../features/billing/useBilling';
-import { useConversation } from '../../features/chat/useConversation';
-import { useNotifications } from '../../features/notifications/useNotifications';
-import { useTicketFilters } from '../../features/tickets/useTicketFilters';
-import { useTickets } from '../../features/tickets/useTickets';
+import { useSession } from '../../features/auth';
+import { useBilling, useBillingStatus } from '../../features/billing';
+import { useConversation } from '../../features/chat';
+import { useNotifications } from '../../features/notifications';
+import { useTicketFilters, useTickets } from '../../features/tickets';
 
 // One instance of each module survives navigation. Session end invalidates all
 // pending work synchronously, before React unmounts the authenticated workspace.

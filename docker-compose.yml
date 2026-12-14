@@ -39,7 +39,7 @@ services:
       - "127.0.0.1:8080:8080"
 
   ef:
-    image: mcr.microsoft.com/dotnet/sdk:10.0.404
+    image: mcr.microsoft.com/dotnet/sdk:10.0.405
     profiles: [tools]
     working_dir: /work
     entrypoint: ["/bin/sh", "/source/docker/ef-entrypoint.sh"]

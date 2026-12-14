@@ -17,7 +17,7 @@ namespace ServiceDesk.Infrastructure.Persistence.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "9.0.5")
+                .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -245,6 +245,12 @@ namespace ServiceDesk.Infrastructure.Persistence.Migrations
                             Id = 3,
                             Code = "Resolved",
                             Name = "Resolved"
+                        },
+                        new
+                        {
+                            Id = 4,
+                            Code = "Cancelled",
+                            Name = "Cancelled"
                         });
                 });
 

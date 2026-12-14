@@ -39,6 +39,7 @@ if [ -n "${SMOKE_ARTIFACTS_DIR:-}" ]; then
 fi
 
 compose up --build --detach --wait
+compose exec -T db psql --username servicedesk_smoke --dbname servicedesk_smoke --file=- < "$root/scripts/browser-test-fixtures.sql"
 frontend_id=$(compose ps --quiet frontend)
 if [ -z "$frontend_id" ]; then
   echo "The isolated frontend container did not start." >&2
@@ -48,18 +49,15 @@ fi
 # The browser runs in the frontend's network namespace. It sees Vite on
 # localhost, without exposing the temporary application to a host port.
 # Copy sources into the disposable runner; only optional reports are persisted.
-set --
-if [ -n "$artifact_dir" ]; then
-  set -- --mount "type=bind,source=$artifact_dir,target=/artifacts"
-fi
-docker run --rm --network "container:$frontend_id" \
-  "$@" \
+set -- --network "container:$frontend_id" \
   --mount "type=bind,source=$root/frontend,target=/source,readonly" \
   --workdir /work \
   --env SMOKE_BASE_URL=http://127.0.0.1:5173 \
   --env PLAYWRIGHT_OUTPUT_DIR=/artifacts/test-results \
   --env PLAYWRIGHT_JUNIT_OUTPUT_FILE=/artifacts/junit.xml \
   mcr.microsoft.com/playwright:v1.65.0-noble \
-  sh -ec 'tar -C /source --exclude=node_modules --exclude=dist --exclude=test-results --exclude=playwright-report --exclude=".env*" -cf - . | tar -xf -
-    npm ci --no-audit --no-fund
-    npm run test:smoke -- --reporter=line,junit'
+  sh /source/scripts/run-browser-tests.sh "$@"
+if [ -n "$artifact_dir" ]; then
+  set -- --mount "type=bind,source=$artifact_dir,target=/artifacts" "$@"
+fi
+docker run --rm "$@"

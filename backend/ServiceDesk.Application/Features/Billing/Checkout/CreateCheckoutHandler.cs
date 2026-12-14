@@ -1,24 +1,28 @@
 using MediatR;
-using ServiceDesk.Application.Abstractions.Billing;
-using ServiceDesk.Application.Abstractions.Persistence;
-using ServiceDesk.Application.Features.Auth;
+using ServiceDesk.Application.Common.Identity;
+using ServiceDesk.Application.Common.Persistence;
+using ServiceDesk.Application.Common.Results;
+using ServiceDesk.Application.Features.Auth.Contracts;
+using ServiceDesk.Application.Features.Billing.Gateways;
 using ServiceDesk.Application.Features.Billing.Models;
-using ServiceDesk.Application.Features.Billing.Results;
+using ServiceDesk.Application.Features.Billing.Persistence;
 using ServiceDesk.Domain;
 
 namespace ServiceDesk.Application.Features.Billing.Checkout;
 
-public sealed class CreateCheckoutHandler(IUserRepository users, ICreditPurchaseRepository purchases, ICheckoutGateway gateway, IUnitOfWork unitOfWork)
-    : IRequestHandler<CreateCheckoutCommand, BillingResult<CheckoutDto>>
+using CreateCheckoutResult = Result<CheckoutDto, CreateCheckoutError>;
+
+internal sealed class CreateCheckoutHandler(IUserLookup users, ICreditPurchaseRepository purchases, ICheckoutGateway gateway, IUnitOfWork unitOfWork)
+    : IRequestHandler<CreateCheckoutCommand, CreateCheckoutResult>
 {
-    public async Task<BillingResult<CheckoutDto>> Handle(CreateCheckoutCommand request, CancellationToken cancellationToken)
+    public async Task<CreateCheckoutResult> Handle(CreateCheckoutCommand request, CancellationToken cancellationToken)
     {
-        if (!request.User.IsInRole("Client")) return BillingResult<CheckoutDto>.Failure(BillingError.Forbidden);
-        if (!gateway.Enabled) return BillingResult<CheckoutDto>.Failure(BillingError.Disabled);
-        var userId = CurrentUser.Id(request.User);
-        if (await users.FindByIdAsync(userId, cancellationToken) is null) return BillingResult<CheckoutDto>.Failure(BillingError.Unauthorized);
+        if (request.User.Role != UserRole.Client) return CreateCheckoutResult.Failure(CreateCheckoutError.Forbidden);
+        if (!gateway.Enabled) return CreateCheckoutResult.Failure(CreateCheckoutError.Disabled);
+        var userId = request.User.Id;
+        if (!await users.ExistsAsync(userId, cancellationToken)) return CreateCheckoutResult.Failure(CreateCheckoutError.Unauthorized);
         var session = await gateway.CreateAsync(userId, cancellationToken);
-        if (session is null) return BillingResult<CheckoutDto>.Failure(BillingError.ProviderUnavailable);
+        if (session is null) return CreateCheckoutResult.Failure(CreateCheckoutError.ProviderUnavailable);
         var offer = gateway.Offer;
         purchases.Insert(new CreditPurchase
         {
@@ -26,6 +30,6 @@ public sealed class CreateCheckoutHandler(IUserRepository users, ICreditPurchase
             AmountMinor = offer.AmountMinor, Currency = offer.Currency, Credits = offer.Credits
         });
         await unitOfWork.SaveChangesAsync(cancellationToken);
-        return BillingResult<CheckoutDto>.Success(new(session.Url));
+        return CreateCheckoutResult.Success(new(session.Url));
     }
 }

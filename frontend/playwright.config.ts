@@ -9,13 +9,11 @@ export default defineConfig({
   projects: [
     { name: 'unit', testDir: './tests/unit' },
     { name: 'browser', testDir: './tests/e2e', testIgnore: '**/workflows/**' },
-    // This flow consumes a demo credit. Keep it after the checks which expect
-    // fresh demo balances, regardless of feature-folder discovery order.
-    { name: 'workflow', testDir: './tests/e2e/workflows', dependencies: ['browser'] },
+    { name: 'workflow', testDir: './tests/e2e/workflows' },
   ],
   timeout: 120_000,
   expect: { timeout: 15_000 },
-  workers: 1,
+  workers: 2,
   retries: 0,
   reporter: 'line',
   outputDir: process.env.PLAYWRIGHT_OUTPUT_DIR || 'test-results',

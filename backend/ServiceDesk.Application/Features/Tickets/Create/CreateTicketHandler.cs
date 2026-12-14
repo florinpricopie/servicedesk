@@ -1,45 +1,40 @@
 using MediatR;
-using ServiceDesk.Application.Abstractions.Persistence;
-using ServiceDesk.Application.Features.Auth;
-using ServiceDesk.Application.Features.Tickets;
+using ServiceDesk.Application.Common.Persistence;
+using ServiceDesk.Application.Common.Results;
+using ServiceDesk.Application.Features.Auth.Contracts;
+using ServiceDesk.Application.Features.Billing.Contracts;
 using ServiceDesk.Application.Features.Tickets.Models;
-using ServiceDesk.Application.Features.Tickets.Results;
-using ServiceDesk.Domain;
+using ServiceDesk.Application.Features.Tickets.Persistence;
+using ServiceDesk.Application.Features.Tickets;
 
 namespace ServiceDesk.Application.Features.Tickets.Create;
 
-public sealed class CreateTicketHandler(ITicketRepository tickets, IUserRepository users, IUnitOfWork unitOfWork)
-    : IRequestHandler<CreateTicketCommand, TicketResult<TicketDto>>
+using CreateTicketResult = Result<TicketDto, CreateTicketError>;
+
+internal sealed class CreateTicketHandler(
+    ITicketRepository tickets, IUserLookup users, ICreditDebit credits, IUnitOfWork unitOfWork)
+    : IRequestHandler<CreateTicketCommand, CreateTicketResult>
 {
-    private static readonly string[] Categories = ["General", "Technical", "Billing", "Account"];
-    private static readonly string[] Priorities = ["Low", "Medium", "High"];
-
-    public async Task<TicketResult<TicketDto>> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
+    public async Task<CreateTicketResult> Handle(CreateTicketCommand request, CancellationToken cancellationToken)
     {
-        if (!request.User.IsInRole("Client")) return TicketResult<TicketDto>.Failure(TicketError.Forbidden);
+        var prepared = CreateTicketRules.Prepare(request);
+        if (prepared.Error is { } error)
+            return CreateTicketResult.Failure(error);
 
-        if (string.IsNullOrWhiteSpace(request.Title) || request.Title.Trim().Length > 120 ||
-            string.IsNullOrWhiteSpace(request.Description) || request.Description.Trim().Length > 5000 ||
-            !Categories.Contains(request.Category) || !Priorities.Contains(request.Priority))
-            return TicketResult<TicketDto>.Failure(TicketError.InvalidTicket);
-
-        var clientId = CurrentUser.Id(request.User);
+        var ticket = prepared.Value;
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        if (!await users.TryConsumeCreditAsync(clientId, cancellationToken))
-            return TicketResult<TicketDto>.Failure(TicketError.NoCredits);
+        if (!await credits.TryConsumeCreditAsync(ticket.CreatedById, cancellationToken))
+            return CreateTicketResult.Failure(CreateTicketError.NoCredits);
 
-        var ticket = new Ticket
-        {
-            Title = request.Title.Trim(), Description = request.Description.Trim(), Category = request.Category,
-            Priority = request.Priority, CreatedById = clientId
-        };
+        // A debit can wait on another transaction. Keep creation time tied to insertion.
+        ticket.CreatedAt = DateTime.UtcNow;
         tickets.Insert(ticket);
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
 
         // Keep the newly created entity's timestamp and load only the name needed for the response.
-        var ownerName = await users.FindNameByIdAsync(clientId, cancellationToken)
+        var ownerName = await users.FindNameByIdAsync(ticket.CreatedById, cancellationToken)
             ?? throw new InvalidOperationException("The ticket owner could not be loaded.");
-        return TicketResult<TicketDto>.Success(ticket.ToDto(ownerName));
+        return CreateTicketResult.Success(ticket.ToDto(ownerName));
     }
 }

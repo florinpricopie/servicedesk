@@ -1,7 +1,1 @@
-export type Notification = {
-  id: number;
-  ticketId: number;
-  message: string;
-  createdAt: string;
-  readAt: string | null;
-};
+export type { NotificationDto as Notification } from './api/contracts/notificationDto.js';

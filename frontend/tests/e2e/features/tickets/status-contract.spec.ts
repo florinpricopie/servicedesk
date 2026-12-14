@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { ticketStatuses } from '../../../../src/shared/contracts/ticketStatus.js';
+import { ticketStatuses, isTicketStatus, ticketStatusDescriptors } from '../../../../src/shared/contracts/ticketStatus.js';
 import { waitForApp } from '../../../support/app.js';
 
 test('server metadata and ticket IDs match the generated frontend contract', async ({ request }) => {
@@ -14,15 +14,19 @@ test('server metadata and ticket IDs match the generated frontend contract', asy
   const response = await request.get('/api/tickets', { headers });
   const tickets = await response.json() as { statusId: number; status: string }[];
   expect(tickets.length).toBeGreaterThan(0);
-  for (const ticket of tickets) expect(ticketStatuses.find(status => status.id === ticket.statusId)?.code).toBe(ticket.status);
+  for (const ticket of tickets) {
+    expect(isTicketStatus(ticket.statusId)).toBe(true);
+    if (isTicketStatus(ticket.statusId)) expect(ticket.status).toBe(ticketStatusDescriptors[ticket.statusId].code);
+  }
 });
 
 test('an unknown server status produces an error instead of an actionable ticket', async ({ page, request }) => {
   await waitForApp(request);
   await page.route('**/api/tickets', async (route) => {
     const response = await route.fetch();
-    const items = await response.json() as object[];
-    await route.fulfill({ response, json: items.map(item => ({ ...item, statusId: 999 })) });
+    const items = await response.json() as { statusId: number }[];
+    const invalid = items.map(item => ({ ...item, statusId: 999 }));
+    await route.fulfill({ response, json: invalid });
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Sign in' }).click();

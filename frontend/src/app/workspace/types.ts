@@ -1,4 +1,4 @@
-import type { User } from '../../features/auth/types';
+import type { User } from '../../features/auth';
 import type { useApplicationSession } from '../session/useApplicationSession';
 
 type Application = ReturnType<typeof useApplicationSession>;

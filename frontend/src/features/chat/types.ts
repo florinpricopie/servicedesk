@@ -1,8 +1,1 @@
-export type Message = {
-  id: number;
-  ticketId: number;
-  authorId: number;
-  authorName: string;
-  content: string;
-  createdAt: string;
-};
+export type { MessageDto as Message } from './api/contracts/messageDto.js';

@@ -1,14 +1,7 @@
 import { TicketStatus } from '../../../src/shared/contracts/ticketStatus.js';
 import { expect, test } from '@playwright/test';
-import { applyTicketChanges, reconcileTicketDetail } from '../../../src/features/tickets/reconciliation.js';
-import type { Ticket } from '../../../src/features/tickets/types.js';
-
-const open: Ticket = {
-  id: 1, title: 'A support request', description: 'Fictional details', category: 'General',
-  priority: 'Low', statusId: TicketStatus.Open, createdAt: '2026-11-13T10:00:00Z',
-  createdById: 10, createdByName: 'Demo Client', assignedToId: null, assignedToName: null,
-};
-const claimed: Ticket = { ...open, statusId: TicketStatus.InProgress, assignedToId: 20, assignedToName: 'Demo Agent' };
+import { applyTicketChanges, reconcileTicketDetail } from '../../../src/features/tickets/model/reconciliation.js';
+import { claimed, open } from '../../support/tickets.js';
 
 test('a winning claim replays removal then update without duplicating the ticket', () => {
   const snapshot = [open];
@@ -19,7 +12,7 @@ test('a winning claim replays removal then update without duplicating the ticket
   ]);
   expect(reconciled).toEqual([claimed]);
   expect(snapshot).toEqual([open]);
-  expect(open.statusId).toBe(TicketStatus.Open);
+  expect(open.status.id).toBe(TicketStatus.Open);
 });
 
 test('stale lists retain a concurrent creation and remove tickets claimed elsewhere', () => {

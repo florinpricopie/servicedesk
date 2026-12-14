@@ -1,40 +1,41 @@
 using MediatR;
-using ServiceDesk.Application.Abstractions.Persistence;
-using ServiceDesk.Application.Features.Auth;
-using ServiceDesk.Application.Features.Chat.Results;
-using ServiceDesk.Application.Features.Notifications;
-using ServiceDesk.Domain;
+using ServiceDesk.Application.Common.Persistence;
+using ServiceDesk.Application.Common.Results;
+using ServiceDesk.Application.Features.Auth.Contracts;
+using ServiceDesk.Application.Features.Chat.Persistence;
+using ServiceDesk.Application.Features.Notifications.Contracts;
+using ServiceDesk.Application.Features.Tickets.Contracts;
 
 namespace ServiceDesk.Application.Features.Chat.Send;
 
-public sealed class SendMessageHandler(
-    ITicketRepository tickets,
+using SendMessageResult = Result<MessageChange, SendMessageError>;
+
+internal sealed class SendMessageHandler(
+    ITicketConversations tickets,
     IMessageRepository messages,
-    INotificationRepository notifications,
-    IUserRepository users,
-    IUnitOfWork unitOfWork) : IRequestHandler<SendMessageCommand, ChatResult<MessageChange>>
+    INotificationWriter notifications,
+    IUserLookup users,
+    IUnitOfWork unitOfWork) : IRequestHandler<SendMessageCommand, SendMessageResult>
 {
-    public async Task<ChatResult<MessageChange>> Handle(SendMessageCommand request, CancellationToken cancellationToken)
+    public async Task<SendMessageResult> Handle(SendMessageCommand request, CancellationToken cancellationToken)
     {
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
-        var ticket = await tickets.FindForUpdateAsync(request.TicketId, cancellationToken);
-        if (ticket is null) return ChatResult<MessageChange>.Failure(ChatError.NotFound);
-        if (!ConversationAccess.CanChat(ticket, request.User)) return ChatResult<MessageChange>.Failure(ChatError.Forbidden);
-        if (ticket.StatusId == TicketStatus.Resolved) return ChatResult<MessageChange>.Failure(ChatError.Closed);
-        if (string.IsNullOrWhiteSpace(request.Content) || request.Content.Trim().Length > 2000)
-            return ChatResult<MessageChange>.Failure(ChatError.InvalidMessage);
+        var ticket = await tickets.LockAsync(request.TicketId, cancellationToken);
+        if (ticket is null) return SendMessageResult.Failure(SendMessageError.NotFound);
 
-        var authorId = CurrentUser.Id(request.User);
-        var targetId = authorId == ticket.CreatedById ? ticket.AssignedToId!.Value : ticket.CreatedById;
-        var message = new TicketMessage { TicketId = request.TicketId, AuthorId = authorId, Content = request.Content.Trim() };
-        var notification = new Notification { UserId = targetId, TicketId = request.TicketId, Message = "You have a new message on your ticket." };
+        var prepared = SendMessageRules.Prepare(ticket, request);
+        if (prepared.Error is { } error)
+            return SendMessageResult.Failure(error);
+
+        var message = prepared.Value;
+        var targetId = message.AuthorId == ticket.CreatedById ? ticket.AssignedToId!.Value : ticket.CreatedById;
         messages.Insert(message);
-        notifications.Insert(notification);
+        var notification = notifications.Create(targetId, message.TicketId, "You have a new message on your ticket.");
         // The ticket lock is held until both inserts commit.
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        var authorName = await users.FindNameByIdAsync(authorId, cancellationToken)
+        var authorName = await users.FindNameByIdAsync(message.AuthorId, cancellationToken)
             ?? throw new InvalidOperationException("The message author could not be loaded.");
-        return ChatResult<MessageChange>.Success(new MessageChange(message.ToDto(authorName), notification.ToDto(), targetId));
+        return SendMessageResult.Success(new MessageChange(message.ToDto(authorName), notification.ToDto(), targetId));
     }
 }

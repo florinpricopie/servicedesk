@@ -1,14 +1,7 @@
 import { TicketStatus } from '../../../../src/shared/contracts/ticketStatus.js';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
+import { signIn } from '../../../support/signIn.js';
 import { waitForApp } from '../../../support/app.js';
-
-async function signIn(page: Page, role: 'Client' | 'Agent') {
-  await page.goto('/');
-  await page.getByRole('button', { name: new RegExp(`^${role} `) }).click();
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: role === 'Client' ? 'My requests' : 'All requests' })).toBeVisible();
-  await expect(page.getByText('Loading requests...')).toHaveCount(0);
-}
 
 for (const role of ['Client', 'Agent'] as const) {
   test(`${role} can filter, search and open a request with the keyboard`, async ({ page, request }) => {

@@ -1,11 +1,11 @@
 using MediatR;
-using ServiceDesk.Application.Abstractions.Persistence;
-using ServiceDesk.Application.Features.Auth;
+using ServiceDesk.Application.Features.Auth.Persistence;
 using ServiceDesk.Application.Features.Auth.Models;
+using ServiceDesk.Application.Features.Auth;
 
 namespace ServiceDesk.Application.Features.Auth.Me;
 
-public sealed class GetCurrentUserHandler(IUserRepository users) : IRequestHandler<GetCurrentUserQuery, UserDto?>
+internal sealed class GetCurrentUserHandler(IUserRepository users) : IRequestHandler<GetCurrentUserQuery, UserDto?>
 {
     public async Task<UserDto?> Handle(GetCurrentUserQuery request, CancellationToken cancellationToken)
     {

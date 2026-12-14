@@ -1,5 +1,7 @@
 import { createHmac } from 'node:crypto';
 import { expect, test } from '@playwright/test';
+import { TicketDtoSchema } from '../../../src/features/tickets/api/contracts/ticketDto.js';
+import { TicketStatus } from '../../../src/shared/contracts/ticketStatus.js';
 import { waitForApp } from '../../support/app.js';
 
 // This is the deliberately fictional signing key in docker-compose.smoke.yml.
@@ -94,4 +96,41 @@ test('the hub rejects an expired token even during the HTTP clock-skew window', 
     };
   }), { token: expiredSession.token });
   expect(result.opened).toBe(false);
+});
+
+test('an agent cannot subscribe to an unassigned ticket conversation', async ({ page, request }) => {
+  await waitForApp(request);
+  const login = await request.post('/api/auth/login', { data: { email: 'agent@example.com', password: 'Agent123!' } });
+  expect(login.ok()).toBe(true);
+  const { token } = await login.json() as { token: string };
+  const tickets = await request.get('/api/tickets', { headers: { Authorization: `Bearer ${token}` } });
+  const open = TicketDtoSchema.array().parse(await tickets.json())
+    .find((ticket) => ticket.status.id === TicketStatus.Open && ticket.assignedTo === null);
+  expect(open).toBeDefined();
+  await page.goto('/');
+
+  const result = await page.evaluate(async ({ token, id }) => new Promise<string | undefined>((resolve, reject) => {
+    const url = new URL('/hubs/tickets', location.href);
+    url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+    url.searchParams.set('access_token', token);
+    const socket = new WebSocket(url);
+    const timer = window.setTimeout(() => {
+      socket.close();
+      reject(new Error('The hub did not answer the subscription request.'));
+    }, 10_000);
+    socket.onopen = () => { socket.send('{"protocol":"json","version":1}\u001e'); };
+    socket.onmessage = ({ data }: MessageEvent<string>) => {
+      for (const part of data.split('\u001e').filter(Boolean)) {
+        const frame = JSON.parse(part) as { type?: number; invocationId?: string; error?: string };
+        if (Object.keys(frame).length === 0) {
+          socket.send(JSON.stringify({ type: 1, invocationId: 'unassigned', target: 'JoinTicket', arguments: [id] }) + '\u001e');
+        } else if (frame.type === 3 && frame.invocationId === 'unassigned') {
+          window.clearTimeout(timer);
+          socket.close();
+          resolve(frame.error);
+        }
+      }
+    };
+  }), { token, id: open!.id });
+  expect(result).toContain('Ticket chat access denied.');
 });

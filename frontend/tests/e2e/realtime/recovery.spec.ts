@@ -1,54 +1,8 @@
 import { deferred } from '../../support/async.js';
 import { expect, test, type Page } from '@playwright/test';
 import { waitForApp } from '../../support/app.js';
-
-type MessageEvent = { id: number; ticketId: number; content: string };
-type NotificationEvent = { id: number; ticketId: number; message: string };
-type Frame = { type?: number; target?: string; invocationId?: string; arguments?: unknown[]; error?: string };
-type SocketRecord = { closed: boolean; joined: number[]; left: number[]; messages: MessageEvent[]; notifications: NotificationEvent[] };
-
-
-function observeHub(page: Page) {
-  const records: SocketRecord[] = [];
-  page.on('websocket', (socket) => {
-    if (!socket.url().includes('/hubs/tickets')) return;
-    const record: SocketRecord = { closed: false, joined: [], left: [], messages: [], notifications: [] };
-    records.push(record);
-    const invocations = new Map<string, { method: string; id: number }>();
-    const frames = (payload: string | Buffer) => payload.toString().split('\u001e').filter(Boolean).map((part) => {
-      try { return JSON.parse(part) as Frame; } catch { return {}; }
-    });
-    socket.on('framesent', ({ payload }) => {
-      for (const frame of frames(payload)) {
-        if ((frame.target === 'JoinTicket' || frame.target === 'LeaveTicket') && typeof frame.invocationId === 'string' && Array.isArray(frame.arguments) && typeof frame.arguments[0] === 'number') {
-          invocations.set(frame.invocationId, { method: frame.target, id: frame.arguments[0] });
-        }
-      }
-    });
-    socket.on('framereceived', ({ payload }) => {
-      for (const frame of frames(payload)) {
-        if (frame.type === 3 && typeof frame.invocationId === 'string' && !frame.error) {
-          const invocation = invocations.get(frame.invocationId);
-          if (invocation?.method === 'JoinTicket') record.joined.push(invocation.id);
-          if (invocation?.method === 'LeaveTicket') record.left.push(invocation.id);
-        }
-        if (frame.target === 'MessageCreated' && frame.arguments?.[0]) record.messages.push(frame.arguments[0] as MessageEvent);
-        if (frame.target === 'NotificationCreated' && frame.arguments?.[0]) record.notifications.push(frame.arguments[0] as NotificationEvent);
-      }
-    });
-    socket.on('close', () => { record.closed = true; });
-  });
-  return records;
-}
-
-async function signIn(page: Page, role: 'Client' | 'Agent', navigate = true) {
-  if (navigate) await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await page.getByRole('button', { name: new RegExp(`^${role} `) }).click();
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: role === 'Client' ? 'My requests' : 'All requests' })).toBeVisible();
-  await expect(page.getByText('Loading requests...')).toHaveCount(0);
-}
+import { signIn } from '../../support/signIn.js';
+import { captureHubSocket, observeHub, reconnect } from '../../support/hub.js';
 
 async function send(page: Page, message: string) {
   await page.getByLabel('Write a message').fill(message);
@@ -59,44 +13,25 @@ async function send(page: Page, message: string) {
 test('reconnects, reconciles messages and notifications, and cleans up old sessions', async ({ page: client, browser, baseURL, request }) => {
   const agentContext = await browser.newContext({ baseURL });
   const agent = await agentContext.newPage();
-  const records = observeHub(client);
+  const { records } = observeHub(client);
   const snapshotReady = deferred();
   const releaseSnapshot = deferred();
   const markReady = deferred();
   const releaseMark = deferred();
   let delaySnapshot = false;
 
-  // Keep the real WebSocket transport, but retain the browser socket so the
-  // test can simulate an interrupted connection without a test-only app API.
-  await client.addInitScript(() => {
-    const NativeWebSocket = window.WebSocket;
-    const sockets: WebSocket[] = [];
-    class ObservedWebSocket extends NativeWebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        super(url, protocols);
-        if (new URL(url.toString(), location.href).pathname === '/hubs/tickets') sockets.push(this);
-      }
-    }
-    window.WebSocket = ObservedWebSocket;
-    (window as Window & { __testHubSockets?: WebSocket[] }).__testHubSockets = sockets;
-  });
+  await captureHubSocket(client);
 
   try {
     await waitForApp(request);
-    await signIn(client, 'Client');
-    await signIn(agent, 'Agent');
-    const ticketId = await client.evaluate(async () => {
-      const token = localStorage.getItem('servicedesk_token');
-      const response = await fetch('/api/tickets', { headers: { Authorization: `Bearer ${token}` } });
-      const tickets = await response.json() as { id: number; title: string }[];
-      const ticket = tickets.find((item) => item.title === 'Question about an invoice');
-      if (!ticket) throw new Error('The seeded assigned ticket is missing.');
-      return ticket.id;
-    });
-    await client.getByRole('row').filter({ hasText: 'Question about an invoice' }).click();
-    await agent.getByRole('row').filter({ hasText: 'Question about an invoice' }).click();
+    await signIn(client, 'Client', { scenario: 'reconnect' });
+    await signIn(agent, 'Agent', { scenario: 'reconnect' });
+    await client.getByRole('row').filter({ hasText: 'reconnect conversation' }).click();
+    await agent.getByRole('row').filter({ hasText: 'reconnect conversation' }).click();
     await expect(client.getByLabel('Write a message')).toBeVisible();
     await expect(agent.getByLabel('Write a message')).toBeVisible();
+    const ticketId = Number(new URL(agent.url()).pathname.split('/').pop());
+    expect(ticketId).toBeGreaterThan(0);
     await expect.poll(() => records.some((record) => record.joined.includes(ticketId)), { message: 'Client did not join the assigned ticket' }).toBe(true);
     const initial = [...records].reverse().find((record) => record.joined.includes(ticketId))!;
 
@@ -109,18 +44,12 @@ test('reconnects, reconciles messages and notifications, and cleans up old sessi
       await route.fulfill({ response });
     });
 
-    await client.context().setOffline(true);
-    await client.evaluate(() => {
-      const sockets = (window as Window & { __testHubSockets?: WebSocket[] }).__testHubSockets || [];
-      const socket = [...sockets].reverse().find((item) => item.readyState === WebSocket.OPEN);
-      if (socket) socket.close(4000, 'test reconnect');
+    await reconnect(client, async () => {
+      await expect.poll(() => initial.closed).toBe(true);
+      await send(agent, 'Message sent while the client was offline.');
+      await expect(client.getByText('Message sent while the client was offline.')).toHaveCount(0);
+      delaySnapshot = true;
     });
-    await expect.poll(() => initial.closed, { message: 'The real SignalR WebSocket did not close' }).toBe(true);
-    await send(agent, 'Message sent while the client was offline.');
-    await expect(client.getByText('Message sent while the client was offline.')).toHaveCount(0);
-
-    delaySnapshot = true;
-    await client.context().setOffline(false);
     await snapshotReady.promise;
     await expect.poll(() => records.some((record) => record !== initial && record.joined.includes(ticketId)), { message: 'Client did not rejoin after reconnecting' }).toBe(true);
     const reconnected = [...records].reverse().find((record) => record !== initial && record.joined.includes(ticketId))!;
@@ -141,7 +70,7 @@ test('reconnects, reconciles messages and notifications, and cleans up old sessi
     // notification is a server-ordered barrier after the message broadcast.
     await client.getByRole('button', { name: 'All requests' }).click();
     await expect.poll(() => reconnected.left.includes(ticketId), { message: 'Client did not leave the previous ticket group' }).toBe(true);
-    await client.getByRole('row').filter({ hasText: 'Cannot access my account' }).click();
+    await client.getByRole('row').filter({ hasText: 'reconnect unassigned' }).click();
     await expect(client.getByText('Conversation opens after assignment')).toBeVisible();
     const beforeThirdNotification = reconnected.notifications.length;
     await send(agent, 'Message after leaving the old ticket.');
@@ -173,13 +102,13 @@ test('reconnects, reconciles messages and notifications, and cleans up old sessi
       const body = await response.json() as { token: string; user: unknown };
       await route.fulfill({ response, json: { ...body, token: oldToken } });
     });
-    await signIn(client, 'Client', false);
+    await signIn(client, 'Client', { scenario: 'reconnect', path: null });
     expect(await client.evaluate(() => localStorage.getItem('servicedesk_token'))).toBe(oldToken);
     releaseMark.resolve();
     await (await markResponse).finished();
     await client.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
     await expect(client.getByRole('heading', { name: 'My requests' })).toBeVisible();
-    await expect(client.getByRole('heading', { name: 'Question about an invoice' })).toHaveCount(0);
+    await expect(client.getByRole('heading', { name: 'reconnect conversation' })).toHaveCount(0);
   } finally {
     releaseSnapshot.resolve();
     releaseMark.resolve();
@@ -190,7 +119,7 @@ test('reconnects, reconciles messages and notifications, and cleans up old sessi
 test('a late join and message response cannot restore a previous conversation', async ({ page: client, browser, baseURL, request }) => {
   const agentContext = await browser.newContext({ baseURL });
   const agent = await agentContext.newPage();
-  const records = observeHub(client);
+  const { records } = observeHub(client);
   const messagesReady = deferred();
   const releaseMessages = deferred();
   await client.addInitScript(() => {
@@ -223,20 +152,14 @@ test('a late join and message response cannot restore a previous conversation', 
 
   try {
     await waitForApp(request);
-    await signIn(agent, 'Agent');
-    await agent.getByRole('row').filter({ hasText: 'Question about an invoice' }).click();
+    await signIn(agent, 'Agent', { scenario: 'latejoin' });
+    await agent.getByRole('row').filter({ hasText: 'latejoin conversation' }).click();
     await expect(agent.getByLabel('Write a message')).toBeVisible();
     await send(agent, 'A delayed message from the previous conversation.');
 
-    await signIn(client, 'Client');
-    const ticketId = await client.evaluate(async () => {
-      const token = localStorage.getItem('servicedesk_token');
-      const response = await fetch('/api/tickets', { headers: { Authorization: `Bearer ${token}` } });
-      const tickets = await response.json() as { id: number; title: string }[];
-      const ticket = tickets.find((item) => item.title === 'Question about an invoice');
-      if (!ticket) throw new Error('The seeded assigned ticket is missing.');
-      return ticket.id;
-    });
+    await signIn(client, 'Client', { scenario: 'latejoin' });
+    const ticketId = Number(new URL(agent.url()).pathname.split('/').pop());
+    expect(ticketId).toBeGreaterThan(0);
     await client.route(`**/api/tickets/${ticketId}/messages`, async (route) => {
       if (route.request().method() !== 'GET') return route.continue();
       const response = await route.fetch();
@@ -246,12 +169,12 @@ test('a late join and message response cannot restore a previous conversation', 
     });
     await client.evaluate(() => { (window as Window & { __holdTicketJoin?: boolean }).__holdTicketJoin = true; });
     const delayedResponse = client.waitForResponse((response) => response.url().endsWith(`/api/tickets/${ticketId}/messages`) && response.request().method() === 'GET');
-    await client.getByRole('row').filter({ hasText: 'Question about an invoice' }).click();
+    await client.getByRole('row').filter({ hasText: 'latejoin conversation' }).click();
     await messagesReady.promise;
     await expect.poll(() => client.evaluate(() => (window as Window & { __heldTicketJoins?: number }).__heldTicketJoins || 0), { message: 'JoinTicket was not held by the test transport' }).toBeGreaterThan(0);
     await client.getByRole('button', { name: 'All requests' }).click();
-    await client.getByRole('row').filter({ hasText: 'Cannot access my account' }).click();
-    await expect(client.getByRole('heading', { name: 'Cannot access my account' })).toBeVisible();
+    await client.getByRole('row').filter({ hasText: 'latejoin unassigned' }).click();
+    await expect(client.getByRole('heading', { name: 'latejoin unassigned' })).toBeVisible();
     await client.evaluate(() => (window as Window & { __releaseTicketJoins?: () => void }).__releaseTicketJoins?.());
     await expect.poll(() => records.some((record) => record.joined.includes(ticketId) && record.left.includes(ticketId)), { message: 'The late join was not followed by a leave' }).toBe(true);
     releaseMessages.resolve();

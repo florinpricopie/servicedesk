@@ -1,12 +1,12 @@
-import { TicketStatus } from '../../../shared/contracts/ticketStatus';
+import { availableTicketActions } from '../model/ticketPermissions';
 import styles from './TicketDetailPage.module.css';
 import ui from '../../../shared/ui/ui.module.css';
 import type { ReactNode } from 'react';
-import { ArrowLeft, Check, CheckCircle2, CircleHelp, ClipboardList } from 'lucide-react';
-import type { Ticket } from '../types';
+import { ArrowLeft, CircleHelp, ClipboardList } from 'lucide-react';
+import type { Ticket, TicketAction } from '../types';
 import type { User } from '../../auth/types';
 import { dateTime, ticketNumber } from '../../../shared/utils/format';
-import { Button } from '../../../shared/ui/Button';
+import { TicketActions } from '../components/TicketActions';
 import { Spinner } from '../../../shared/ui/Spinner';
 import { PriorityLabel } from '../components/PriorityLabel';
 import { Status } from '../components/Status';
@@ -15,18 +15,14 @@ type Props = {
   ticket: Ticket | null;
   loading: boolean;
   user: User;
-  updating: boolean;
+  pendingAction: TicketAction | null;
   sendingMessage: boolean;
   onBack: () => void;
-  onUpdate: (action: 'assign' | 'resolve') => void;
+  onUpdate: (action: TicketAction) => void;
   conversation: ReactNode;
 };
 
-export function TicketDetailPage({ ticket, loading, user, updating, sendingMessage, onBack, onUpdate, conversation }: Props) {
-  const canAssign = user.role === 'Agent' && ticket?.statusId === TicketStatus.Open;
-  const canResolve = user.role === 'Agent' && ticket?.statusId === TicketStatus.InProgress && ticket.assignedToId === user.id;
-  const ActionIcon = canAssign ? Check : CheckCircle2;
-
+export function TicketDetailPage({ ticket, loading, user, pendingAction, sendingMessage, onBack, onUpdate, conversation }: Props) {
   return (
     <>
       <button className={styles['back-link']} onClick={onBack}>
@@ -43,24 +39,16 @@ export function TicketDetailPage({ ticket, loading, user, updating, sendingMessa
             <div>
               <div className={styles['detail-meta']}>
                 <span className={styles['ticket-id']}>{ticketNumber(ticket.id)}</span>
-                <Status status={ticket.statusId} />
+                <Status status={ticket.status} />
                 <PriorityLabel priority={ticket.priority} />
               </div>
               <h1>{ticket.title}</h1>
               <p>
-                Created by {ticket.createdByName} · {dateTime(ticket.createdAt)}
+                Created by {ticket.createdBy.name} · {dateTime(ticket.createdAt)}
               </p>
             </div>
-            {(canAssign || canResolve) && (
-              <Button
-                disabled={updating || sendingMessage}
-                aria-busy={updating}
-                onClick={() => onUpdate(canAssign ? 'assign' : 'resolve')}
-              >
-                {updating ? <Spinner /> : <ActionIcon size={16} aria-hidden />}
-                {canAssign ? 'Take request' : 'Mark resolved'}
-              </Button>
-            )}
+            <TicketActions actions={availableTicketActions(user, ticket)} pendingAction={pendingAction}
+              sendingMessage={sendingMessage} onUpdate={onUpdate} />
           </div>
           <div className={styles['detail-grid']}>
             <div>
@@ -82,7 +70,7 @@ export function TicketDetailPage({ ticket, loading, user, updating, sendingMessa
               <h2>Request information</h2>
               <div className={styles['info-row']}>
                 <span>Status</span>
-                <Status status={ticket.statusId} />
+                <Status status={ticket.status} />
               </div>
               <div className={styles['info-row']}>
                 <span>Priority</span>
@@ -94,11 +82,11 @@ export function TicketDetailPage({ ticket, loading, user, updating, sendingMessa
               </div>
               <div className={styles['info-row']}>
                 <span>Created by</span>
-                <strong>{ticket.createdByName}</strong>
+                <strong>{ticket.createdBy.name}</strong>
               </div>
               <div className={styles['info-row']}>
                 <span>Assigned to</span>
-                <strong>{ticket.assignedToName || 'Unassigned'}</strong>
+                <strong>{ticket.assignedTo?.name || 'Unassigned'}</strong>
               </div>
               <div className={styles['aside-help']}>
                 <CircleHelp size={18} />

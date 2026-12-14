@@ -1,13 +1,11 @@
 import styles from './Status.module.css';
-import { ticketStatusDescriptors, isTicketStatus, type TicketStatus } from '../types';
+import type { Ticket } from '../types';
 
-export function Status({ status }: { status: TicketStatus }) {
-  if (!isTicketStatus(status)) return null;
-  const descriptor = ticketStatusDescriptors[status];
+export function Status({ status }: { status: Ticket['status'] }) {
   return (
-    <span className={`${styles['status']} ${styles[`status-${descriptor.code}`]}`}>
+    <span className={`${styles['status']} ${styles[`status-${status.code}`]}`}>
       <i />
-      {descriptor.name}
+      {status.name}
     </span>
   );
 }

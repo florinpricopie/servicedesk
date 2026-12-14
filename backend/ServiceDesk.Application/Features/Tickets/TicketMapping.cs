@@ -3,7 +3,7 @@ using ServiceDesk.Domain;
 
 namespace ServiceDesk.Application.Features.Tickets;
 
-public static class TicketMapping
+internal static class TicketMapping
 {
     public static TicketDto ToDto(this Ticket ticket) =>
         ticket.ToDto(ticket.CreatedBy.Name);

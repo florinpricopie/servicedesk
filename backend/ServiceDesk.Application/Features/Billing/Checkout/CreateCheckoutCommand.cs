@@ -1,8 +1,10 @@
-using System.Security.Claims;
 using MediatR;
+using ServiceDesk.Application.Common.Identity;
+using ServiceDesk.Application.Common.Results;
 using ServiceDesk.Application.Features.Billing.Models;
-using ServiceDesk.Application.Features.Billing.Results;
 
 namespace ServiceDesk.Application.Features.Billing.Checkout;
 
-public sealed record CreateCheckoutCommand(ClaimsPrincipal User) : IRequest<BillingResult<CheckoutDto>>;
+public sealed record CreateCheckoutCommand(AuthenticatedUser User) : IRequest<Result<CheckoutDto, CreateCheckoutError>>;
+
+public enum CreateCheckoutError { Forbidden, Unauthorized, Disabled, ProviderUnavailable }

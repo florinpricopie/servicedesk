@@ -1,10 +1,10 @@
-using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
-using ServiceDesk.Application.Abstractions.Persistence;
+using Microsoft.EntityFrameworkCore;
+using ServiceDesk.Application.Common.Persistence;
 
 namespace ServiceDesk.Infrastructure;
 
-public sealed class EfUnitOfWork(AppDbContext db) : IUnitOfWork
+internal sealed class EfUnitOfWork(AppDbContext db) : IUnitOfWork
 {
     public async Task<ITransaction> BeginTransactionAsync(CancellationToken cancellationToken) =>
         new EfTransaction(await db.Database.BeginTransactionAsync(cancellationToken));

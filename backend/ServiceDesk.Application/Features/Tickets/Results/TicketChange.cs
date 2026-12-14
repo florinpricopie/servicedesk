@@ -1,4 +1,4 @@
-using ServiceDesk.Application.Features.Notifications.Models;
+using ServiceDesk.Application.Features.Notifications.Contracts;
 using ServiceDesk.Application.Features.Tickets.Models;
 
 namespace ServiceDesk.Application.Features.Tickets.Results;

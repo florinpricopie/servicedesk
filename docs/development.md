@@ -1,18 +1,19 @@
 # Development guide
 
-Run the commands from the repository root. See the [README](../README.md#run-locally) for the demo stack and login details.
+Run the commands from the repository root. See the [README](../README.md#run-locally) for the demo stack and login details. For where to put new code and tests, see [Adding a feature](adding-a-feature.md).
 
 ## Build and test
 
-Run the frontend build and unit tests with Node.js 22 and npm. The build also checks the generated status contract and module boundaries.
+Run the frontend build, unit tests and React integration tests with Node.js 22 and npm. The build also checks the generated status contract and module boundaries.
 
 ```sh
 npm ci --prefix frontend
 npm run build --prefix frontend
 npm run test:unit --prefix frontend
+npm run test:integration --prefix frontend
 ```
 
-The backend suite uses the .NET SDK pinned in [global.json](../global.json) and starts disposable PostgreSQL containers through Docker.
+The backend solution includes unit, architecture and integration tests. Use the .NET SDK pinned in [global.json](../global.json) and a running Docker daemon for the disposable PostgreSQL integration database.
 
 ```sh
 dotnet test backend/ServiceDesk.sln --configuration Release
@@ -24,7 +25,7 @@ Run the full Playwright suite against an isolated Compose stack. It starts its o
 ./scripts/smoke-compose.sh
 ```
 
-Set `SMOKE_ARTIFACTS_DIR` to an absolute path to keep the browser test reports. [GitHub Actions](../.github/workflows/ci.yml) runs these checks and the EF model check on public pushes and pull requests. The workflow also supports manual runs.
+Set `SMOKE_ARTIFACTS_DIR` to an absolute path to keep the browser test reports. [GitHub Actions](../.github/workflows/ci.yml) runs these checks, the backend operation index checks and the EF model check on public pushes and pull requests. The workflow also supports manual runs.
 
 ## Database
 
@@ -43,7 +44,13 @@ After adding a ticket status or editing its descriptor, regenerate the TypeScrip
 npm run generate:statuses --prefix frontend
 ```
 
-The [upgrade harness](../scripts/check-upgrade-compatibility.sh) can rehearse upgrade, backup, restore and rollback with a disposable database. It requires `UPGRADE_BASELINE_REF` set to a locally available older application revision and uses `UPGRADE_ROLLBACK_TARGET` to select the rollback migration.
+The [upgrade harness](../scripts/check-upgrade-compatibility.sh) runs the first public release against a disposable database, upgrades it, and checks restart, backup, restore and rollback. CI runs this check against the public baseline. To run it locally, use a clone that has the first public commit.
+
+```sh
+UPGRADE_BASELINE_REF=136fdc4eaae87479ac25958471676812b76ef8ed \
+UPGRADE_ROLLBACK_TARGET=TicketStatusDescriptors \
+./scripts/check-upgrade-compatibility.sh
+```
 
 ## Stripe test checkout
 

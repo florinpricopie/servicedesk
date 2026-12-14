@@ -10,4 +10,7 @@
   <ItemGroup>
     <ProjectReference Include="../ServiceDesk.Domain/ServiceDesk.Domain.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="ServiceDesk.UnitTests" />
+  </ItemGroup>
 </Project>

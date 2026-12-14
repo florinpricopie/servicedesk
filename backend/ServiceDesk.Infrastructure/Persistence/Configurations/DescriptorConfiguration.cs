@@ -4,7 +4,7 @@ using ServiceDesk.Domain;
 
 namespace ServiceDesk.Infrastructure.Configurations;
 
-public abstract class DescriptorConfiguration<TEntity, TId> : IEntityTypeConfiguration<TEntity>
+internal abstract class DescriptorConfiguration<TEntity, TId> : IEntityTypeConfiguration<TEntity>
     where TEntity : Descriptor<TId> where TId : struct, Enum
 {
     public virtual void Configure(EntityTypeBuilder<TEntity> builder)

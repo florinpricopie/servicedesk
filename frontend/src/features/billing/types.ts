@@ -1,4 +1,4 @@
-export type BillingStatus = { enabled: boolean; credits: number };
+export type { BillingStatusDto as BillingStatus } from './api/contracts/billingDto.js';
 
 export type CheckoutReturn = { outcome: 'success'; sessionId: string | null } | { outcome: 'cancelled' };
 export type CheckoutReturnState =

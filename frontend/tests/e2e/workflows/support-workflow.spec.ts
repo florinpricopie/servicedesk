@@ -1,75 +1,10 @@
+import { TicketDtoSchema } from '../../../src/features/tickets/api/contracts/ticketDto.js';
 import { TicketStatus } from '../../../src/shared/contracts/ticketStatus.js';
 import { deferred } from '../../support/async.js';
 import { expect, test, type Page } from '@playwright/test';
 import { waitForApp } from '../../support/app.js';
-
-// Observe successful SignalR group joins, so a fast sender cannot beat the
-// other session's subscription and make the live-message assertion flaky.
-function watchJoinedTickets(page: Page) {
-  const joined = new Map<number, number>();
-  const events: { target: string; value: unknown }[] = [];
-  page.on('websocket', (socket) => {
-    if (!socket.url().includes('/hubs/tickets')) return;
-    const invocations = new Map<string, number>();
-    const frames = (payload: string | Buffer) => payload.toString().split('\u001e').filter(Boolean).map((part) => {
-      try { return JSON.parse(part) as Record<string, unknown>; } catch { return {}; }
-    });
-    socket.on('framesent', ({ payload }) => {
-      for (const frame of frames(payload)) {
-        if (frame.target === 'JoinTicket' && typeof frame.invocationId === 'string' && Array.isArray(frame.arguments) && typeof frame.arguments[0] === 'number') {
-          invocations.set(frame.invocationId, frame.arguments[0]);
-        }
-      }
-    });
-    socket.on('framereceived', ({ payload }) => {
-      for (const frame of frames(payload)) {
-        if (frame.type === 3 && typeof frame.invocationId === 'string' && !frame.error) {
-          const id = invocations.get(frame.invocationId);
-          if (id !== undefined) joined.set(id, (joined.get(id) || 0) + 1);
-        }
-        if ((frame.target === 'TicketUpdated' || frame.target === 'TicketRemoved') && Array.isArray(frame.arguments)) events.push({ target: frame.target, value: frame.arguments[0] });
-      }
-    });
-  });
-  return {
-    wait: async (ticketId: number, count = 1) => {
-      await expect.poll(() => joined.get(ticketId) || 0, { message: `SignalR did not join ticket ${ticketId}` }).toBeGreaterThanOrEqual(count);
-    },
-    count: (ticketId: number) => joined.get(ticketId) || 0,
-    events,
-  };
-}
-
-
-async function captureHubSockets(page: Page) {
-  let closed = 0;
-  page.on('websocket', (socket) => { if (socket.url().includes('/hubs/tickets')) socket.on('close', () => { closed++; }); });
-  await page.addInitScript(() => {
-    const NativeWebSocket = window.WebSocket;
-    const sockets: WebSocket[] = [];
-    class ObservedWebSocket extends NativeWebSocket {
-      constructor(url: string | URL, protocols?: string | string[]) {
-        super(url, protocols);
-        if (new URL(url.toString(), location.href).pathname === '/hubs/tickets') sockets.push(this);
-      }
-    }
-    window.WebSocket = ObservedWebSocket;
-    (window as Window & { __testHubSockets?: WebSocket[] }).__testHubSockets = sockets;
-  });
-  return () => closed;
-}
-
-async function reconnect(page: Page, closedCount: () => number) {
-  const before = closedCount();
-  await page.context().setOffline(true);
-  await page.evaluate(() => {
-    const sockets = (window as Window & { __testHubSockets?: WebSocket[] }).__testHubSockets || [];
-    const socket = [...sockets].reverse().find((item) => item.readyState === WebSocket.OPEN);
-    if (socket) socket.close(4000, 'test reconnect');
-  });
-  await expect.poll(closedCount, { message: 'The real SignalR connection did not close' }).toBeGreaterThan(before);
-  await page.context().setOffline(false);
-}
+import { signIn } from '../../support/signIn.js';
+import { captureHubSocket, observeHub, reconnect } from '../../support/hub.js';
 
 async function holdNextTicketSnapshot(page: Page) {
   const ready = deferred();
@@ -86,15 +21,6 @@ async function holdNextTicketSnapshot(page: Page) {
     done.resolve();
   });
   return { ready, release, done };
-}
-
-async function signIn(page: Page, role: 'Client' | 'Agent') {
-  await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-  await page.getByRole('button', { name: new RegExp(`^${role} `) }).click();
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: role === 'Client' ? 'My requests' : 'All requests' })).toBeVisible();
-  await expect(page.getByText('Loading requests...')).toHaveCount(0);
 }
 
 test('shows authentication and API errors', async ({ page, request }) => {
@@ -123,8 +49,8 @@ test('shows authentication and API errors', async ({ page, request }) => {
 test('client and agent complete a support request with live chat', async ({ page: client, browser, baseURL, request }) => {
   const agentContext = await browser.newContext({ baseURL });
   const agent = await agentContext.newPage();
-  const clientJoined = watchJoinedTickets(client);
-  const agentJoined = watchJoinedTickets(agent);
+  const clientJoined = observeHub(client);
+  const agentJoined = observeHub(agent);
   const title = `Smoke request ${Date.now()}`;
   const description = 'A fictional request created by the isolated smoke test.';
   const clientMessage = 'Hello, I need a hand with this request.';
@@ -133,13 +59,13 @@ test('client and agent complete a support request with live chat', async ({ page
   let agentSnapshot: Awaited<ReturnType<typeof holdNextTicketSnapshot>> | undefined;
 
   try {
-    const clientClosed = await captureHubSockets(client);
-    const agentClosed = await captureHubSockets(agent);
+    await captureHubSocket(client);
+    await captureHubSocket(agent);
     await waitForApp(request);
-    await signIn(client, 'Client');
+    await signIn(client, 'Client', { scenario: 'workflow' });
     await expect(client.getByText('3 support credits available')).toBeVisible();
     clientSnapshot = await holdNextTicketSnapshot(client);
-    await reconnect(client, clientClosed);
+    await reconnect(client);
     await clientSnapshot.ready.promise;
     await client.getByRole('button', { name: 'New request' }).click();
     const dialog = client.getByRole('dialog', { name: 'New support request' });
@@ -169,9 +95,9 @@ test('client and agent complete a support request with live chat', async ({ page
     await row.click();
     await expect(client.getByRole('heading', { name: title })).toBeVisible();
 
-    await signIn(agent, 'Agent');
+    await signIn(agent, 'Agent', { scenario: 'workflow' });
     agentSnapshot = await holdNextTicketSnapshot(agent);
-    await reconnect(agent, agentClosed);
+    await reconnect(agent);
     await agentSnapshot.ready.promise;
     const agentRow = agent.getByRole('row').filter({ hasText: title });
     await expect(agentRow).toBeVisible();
@@ -183,7 +109,11 @@ test('client and agent complete a support request with live chat', async ({ page
     await expect(agent.getByLabel('Write a message')).toBeVisible();
     await expect.poll(() => {
       const removed = agentJoined.events.findIndex((event) => event.target === 'TicketRemoved' && event.value === created.id);
-      const updated = agentJoined.events.findIndex((event) => event.target === 'TicketUpdated' && (event.value as { id?: number; statusId?: number })?.id === created.id && (event.value as { statusId?: number })?.statusId === TicketStatus.InProgress);
+      const updated = agentJoined.events.findIndex((event) => {
+        if (event.target !== 'TicketUpdated') return false;
+        const ticket = TicketDtoSchema.parse(event.value);
+        return ticket.id === created.id && ticket.status.id === TicketStatus.InProgress;
+      });
       return removed >= 0 && updated > removed;
     }, { message: 'Agent did not receive TicketRemoved followed by TicketUpdated' }).toBe(true);
     await Promise.all([clientJoined.wait(created.id), agentJoined.wait(created.id)]);
@@ -215,6 +145,59 @@ test('client and agent complete a support request with live chat', async ({ page
     await expect(client.getByText('This request is resolved. The conversation is read-only.')).toBeVisible();
     await client.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Notifications' }).click();
     await expect(client.getByText('Your ticket has been resolved.')).toBeVisible();
+
+    await agent.getByRole('button', { name: 'Reopen request' }).click();
+    await expect(client.getByText('Your ticket has been reopened.')).toBeVisible();
+    await client.getByRole('link', { name: 'Requests', exact: true }).click();
+    await expect(client.getByText('2 support credits available')).toBeVisible();
+    await expect(row).toContainText('In progress');
+    await row.click();
+    for (const page of [client, agent]) {
+      await expect(page.getByLabel('Write a message')).toBeVisible();
+      await expect(page.getByText(agentMessage)).toHaveCount(1);
+    }
+    await expect(agent.getByRole('button', { name: 'Mark resolved' })).toBeVisible();
+    const reopenedMessage = 'I have a follow-up after reopening.';
+    await client.getByLabel('Write a message').fill(reopenedMessage);
+    await client.getByRole('button', { name: 'Send message' }).click();
+    await expect(agent.getByText(reopenedMessage)).toHaveCount(1);
+
+    // Hold the agent's request so cancellation commits while resolution is in flight.
+    const pendingResolution = deferred();
+    const releaseResolution = deferred();
+    await agent.route('**/api/tickets/*/status', async route => {
+      pendingResolution.resolve();
+      await releaseResolution.promise;
+      await route.continue();
+    }, { times: 1 });
+    const conflict = agent.waitForResponse(response => response.url().endsWith('/status')
+      && response.request().method() === 'PATCH');
+    try {
+      await agent.getByRole('button', { name: 'Mark resolved' }).click();
+      await pendingResolution.promise;
+      await client.getByRole('button', { name: 'Cancel request' }).click();
+      for (const page of [client, agent]) {
+        await expect(page.getByText('This request is cancelled. The conversation is read-only.')).toBeVisible();
+      }
+    } finally {
+      releaseResolution.resolve();
+    }
+    expect((await conflict).status()).toBe(409);
+    for (const page of [client, agent]) {
+      await expect(page.getByLabel('Write a message')).toHaveCount(0);
+      await expect(page.getByRole('group', { name: 'Request actions' })).toHaveCount(0);
+      await expect(page.getByText(clientMessage)).toHaveCount(1);
+      await expect(page.getByText(agentMessage)).toHaveCount(1);
+      await expect(page.getByText(reopenedMessage)).toHaveCount(1);
+    }
+    await agent.getByRole('link', { name: 'Notifications' }).click();
+    await expect(agent.getByText('The client cancelled your ticket.')).toBeVisible();
+    await client.getByRole('button', { name: 'All requests' }).click();
+    await expect(client.getByText('2 support credits available')).toBeVisible();
+    await client.getByLabel('Filter by status').selectOption({ label: 'Cancelled' });
+    await expect(row).toContainText('Cancelled');
+    await row.click();
+    await expect(client.getByText(reopenedMessage)).toBeVisible();
   } finally {
     clientSnapshot?.release.resolve();
     agentSnapshot?.release.resolve();

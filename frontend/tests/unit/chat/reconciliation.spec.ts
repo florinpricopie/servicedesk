@@ -1,8 +1,8 @@
 import { expect, test } from '@playwright/test';
-import { mergeMessages } from '../../../src/features/chat/reconciliation.js';
+import { mergeMessages } from '../../../src/features/chat/model/reconciliation.js';
 import type { Message } from '../../../src/features/chat/types.js';
 
-const first: Message = { id: 1, ticketId: 10, authorId: 20, authorName: 'Demo Agent', content: 'First reply', createdAt: '2026-11-13T10:00:00Z' };
+const first: Message = { id: 1, ticketId: 10, author: { id: 20, name: 'Demo Agent' }, content: 'First reply', createdAt: '2026-11-13T10:00:00Z' };
 const next = { ...first, id: 2, content: 'Live reply' };
 
 test('message snapshots preserve concurrent live replies and deduplicate HTTP echoes', () => {

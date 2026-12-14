@@ -1,8 +1,10 @@
-using System.Security.Claims;
 using MediatR;
+using ServiceDesk.Application.Common.Identity;
+using ServiceDesk.Application.Common.Results;
 using ServiceDesk.Application.Features.Chat.Models;
-using ServiceDesk.Application.Features.Chat.Results;
 
 namespace ServiceDesk.Application.Features.Chat.List;
 
-public sealed record ListMessagesQuery(long TicketId, ClaimsPrincipal User) : IRequest<ChatResult<IReadOnlyList<MessageDto>>>;
+public sealed record ListMessagesQuery(long TicketId, AuthenticatedUser User) : IRequest<Result<IReadOnlyList<MessageDto>, ListMessagesError>>;
+
+public enum ListMessagesError { NotFound, Forbidden }

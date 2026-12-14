@@ -1,15 +1,18 @@
 import styles from './TicketFilters.module.css';
 import { Search } from 'lucide-react';
-import { ticketStatuses, isTicketStatus, type TicketFilter } from '../types';
+import { ticketStatuses, isTicketStatus } from '../../../shared/contracts/ticketStatus';
+import type { PriorityFilter, TicketFilter } from '../types';
 
 type Props = {
   query: string;
   filter: TicketFilter;
+  priority: PriorityFilter;
+  onPriorityChange: (priority: PriorityFilter) => void;
   onQueryChange: (query: string) => void;
   onFilterChange: (filter: TicketFilter) => void;
 };
 
-export function TicketFilters({ query, filter, onQueryChange, onFilterChange }: Props) {
+export function TicketFilters({ query, filter, priority, onPriorityChange, onQueryChange, onFilterChange }: Props) {
   return (
     <div className={styles.toolbar}>
       <label className={styles.search}>
@@ -33,6 +36,13 @@ export function TicketFilters({ query, filter, onQueryChange, onFilterChange }: 
       >
         <option value="All">All statuses</option>
         {ticketStatuses.map((status) => <option key={status.id} value={status.id}>{status.name}</option>)}
+      </select>
+      <select className={styles.filter} aria-label="Filter by priority" value={priority}
+        onChange={event => onPriorityChange(event.currentTarget.value as PriorityFilter)}>
+        <option value="All">All priorities</option>
+        <option>High</option>
+        <option>Medium</option>
+        <option>Low</option>
       </select>
     </div>
   );

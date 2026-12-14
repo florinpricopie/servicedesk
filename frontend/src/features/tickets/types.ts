@@ -1,25 +1,9 @@
 import type { TicketStatus } from '../../shared/contracts/ticketStatus.js';
-export { TicketStatus, ticketStatusDescriptors, ticketStatuses, isTicketStatus } from '../../shared/contracts/ticketStatus.js';
+import type { NewTicketDto, TicketDto } from './api/contracts/ticketDto.js';
+
+export type Ticket = TicketDto;
+export type NewTicket = NewTicketDto;
+export type Priority = Ticket['priority'];
+export type TicketAction = 'assign' | 'resolve' | 'reopen' | 'cancel';
+export type PriorityFilter = 'All' | Priority;
 export type TicketFilter = 'All' | TicketStatus;
-export type Priority = 'Low' | 'Medium' | 'High';
-
-export type Ticket = {
-  id: number;
-  title: string;
-  description: string;
-  category: string;
-  priority: Priority;
-  statusId: TicketStatus;
-  createdAt: string;
-  createdById: number;
-  createdByName: string;
-  assignedToId: number | null;
-  assignedToName: string | null;
-};
-
-export type NewTicket = {
-  title: string;
-  description: string;
-  category: string;
-  priority: Priority;
-};

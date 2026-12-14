@@ -7,7 +7,8 @@ import { dateTime, ticketNumber } from '../../../shared/utils/format';
 import { PriorityLabel } from '../components/PriorityLabel';
 import { Status } from '../components/Status';
 import { TicketFilters } from '../components/TicketFilters';
-import type { Ticket, TicketFilter } from '../types';
+import { filterTickets } from '../model/filterTickets';
+import type { PriorityFilter, Ticket, TicketFilter } from '../types';
 import styles from './TicketListPage.module.css';
 
 type Props = {
@@ -16,6 +17,8 @@ type Props = {
   loading: boolean;
   query: string;
   filter: TicketFilter;
+  priority: PriorityFilter;
+  onPriorityChange: (priority: PriorityFilter) => void;
   billingBanner: ReactNode;
   onQueryChange: (query: string) => void;
   onFilterChange: (filter: TicketFilter) => void;
@@ -26,15 +29,10 @@ type Props = {
 };
 
 export function TicketListPage({
-  role, tickets, loading, query, filter, billingBanner, onQueryChange, onFilterChange,
+  role, tickets, loading, query, filter, priority, onPriorityChange, billingBanner, onQueryChange, onFilterChange,
   onNewRequest, onOpenRequest, onOpenRequestWithKeyboard,
 }: Props) {
-  const search = query.toLowerCase();
-  const visibleTickets = tickets.filter(
-    (item) =>
-      (filter === 'All' || item.statusId === filter) &&
-      `${item.title} ${item.description} ${item.category} ${ticketNumber(item.id)}`.toLowerCase().includes(search),
-  );
+  const visibleTickets = filterTickets(tickets, query, filter, priority);
 
   return (
     <>
@@ -49,7 +47,8 @@ export function TicketListPage({
       {billingBanner}
       <div className={styles.list}>
         <div className={styles.filters}>
-          <TicketFilters query={query} filter={filter} onQueryChange={onQueryChange} onFilterChange={onFilterChange} />
+          <TicketFilters priority={priority} onPriorityChange={onPriorityChange}
+            query={query} filter={filter} onQueryChange={onQueryChange} onFilterChange={onFilterChange} />
         </div>
         {loading ? (
           <div className={styles.empty}>
@@ -59,7 +58,7 @@ export function TicketListPage({
         ) : visibleTickets.length === 0 ? (
           <div className={styles.empty}>
             <h2>{tickets.length ? 'No matching requests' : 'No requests yet'}</h2>
-            {tickets.length > 0 && <p>Try a different search or status filter.</p>}
+            {tickets.length > 0 && <p>Try a different search or filter.</p>}
           </div>
         ) : (
           <table className={styles.table} aria-label="Requests">
@@ -89,9 +88,9 @@ export function TicketListPage({
                     </button>
                     <span className={styles.requestMeta}>{ticketNumber(item.id)} · {item.category}</span>
                   </td>
-                  <td><Status status={item.statusId} /></td>
+                  <td><Status status={item.status} /></td>
                   <td className={styles.detailColumn}><PriorityLabel priority={item.priority} /></td>
-                  <td className={styles.detailColumn}>{item.assignedToName || 'Unassigned'}</td>
+                  <td className={styles.detailColumn}>{item.assignedTo?.name || 'Unassigned'}</td>
                   <td className={styles.detailColumn}>{dateTime(item.createdAt)}</td>
                 </tr>
               ))}

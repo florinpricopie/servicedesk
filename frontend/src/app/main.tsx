@@ -5,12 +5,12 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Provider } from 'react-redux';
 import { BrowserRouter } from 'react-router';
-import { notificationsSlice } from '../features/notifications/notificationsSlice';
+import { notificationsReducer } from '../features/notifications';
 import App from './App';
 
 const queryClient = new QueryClient();
 const store = configureStore({
-  reducer: { notifications: notificationsSlice.reducer },
+  reducer: { notifications: notificationsReducer },
   devTools: import.meta.env.DEV,
 });
 

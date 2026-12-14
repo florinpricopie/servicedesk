@@ -1,5 +1,5 @@
 using System.Linq.Expressions;
-using ServiceDesk.Application.Abstractions.Specifications;
+using ServiceDesk.Application.Common.Specifications;
 using ServiceDesk.Domain;
 
 namespace ServiceDesk.Application.Features.Tickets.Specifications;

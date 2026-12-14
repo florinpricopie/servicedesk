@@ -1,0 +1,72 @@
+# Backend operations
+
+[Tickets](#tickets) · [Chat](#chat) · [Auth](#auth) · [Notifications](#notifications) · [Billing](#billing) · [Related workflows](#related-workflows)
+
+Choose an operation to open its MediatR request. Follow the handler for orchestration and the decision column for shared or extracted rules. A dash means there is no dedicated unit test for that decision. The integration column points to the first suite to read.
+
+## Tickets
+
+| Operation | Entry | Handler | Decision | Unit | Integration |
+| --- | --- | --- | --- | --- | --- |
+| [ListTickets](../backend/ServiceDesk.Application/Features/Tickets/List/ListTicketsQuery.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Tickets/List/ListTicketsEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Tickets/List/ListTicketsHandler.cs) | [TicketVisibilitySpecification](../backend/ServiceDesk.Application/Features/Tickets/Specifications/TicketVisibilitySpecification.cs) | [TicketVisibilitySpecification](../backend/Tests/ServiceDesk.UnitTests/Features/Tickets/Access/TicketVisibilitySpecificationTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/List/ListTicketsTests.cs) |
+| [GetTicket](../backend/ServiceDesk.Application/Features/Tickets/Get/GetTicketQuery.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Tickets/Get/GetTicketEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Tickets/Get/GetTicketHandler.cs) | [TicketVisibilitySpecification](../backend/ServiceDesk.Application/Features/Tickets/Specifications/TicketVisibilitySpecification.cs) | [TicketVisibilitySpecification](../backend/Tests/ServiceDesk.UnitTests/Features/Tickets/Access/TicketVisibilitySpecificationTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Get/GetTicketTests.cs) |
+| [CreateTicket](../backend/ServiceDesk.Application/Features/Tickets/Create/CreateTicketCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Tickets/Create/CreateTicketEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Tickets/Create/CreateTicketHandler.cs) | [CreateTicketRules](../backend/ServiceDesk.Application/Features/Tickets/Create/CreateTicketRules.cs) | [CreateTicketRules](../backend/Tests/ServiceDesk.UnitTests/Features/Tickets/Create/CreateTicketRulesTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Create/CreateTicketTests.cs) |
+| [ClaimTicket](../backend/ServiceDesk.Application/Features/Tickets/Claim/ClaimTicketCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Tickets/Claim/ClaimTicketEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Tickets/Claim/ClaimTicketHandler.cs) | In handler | — | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Claim/ClaimTicketTests.cs) |
+| [ResolveTicket](../backend/ServiceDesk.Application/Features/Tickets/Resolve/ResolveTicketCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Tickets/Resolve/ResolveTicketEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Tickets/Resolve/ResolveTicketHandler.cs) | [ResolveTicketRules](../backend/ServiceDesk.Application/Features/Tickets/Resolve/ResolveTicketRules.cs) | [ResolveTicketRules](../backend/Tests/ServiceDesk.UnitTests/Features/Tickets/Resolve/ResolveTicketRulesTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Resolve/ResolveTicketTests.cs) |
+| [ReopenTicket](../backend/ServiceDesk.Application/Features/Tickets/Reopen/ReopenTicketCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Tickets/Reopen/ReopenTicketEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Tickets/Reopen/ReopenTicketHandler.cs) | [ReopenTicketRules](../backend/ServiceDesk.Application/Features/Tickets/Reopen/ReopenTicketRules.cs) | [ReopenTicketRules](../backend/Tests/ServiceDesk.UnitTests/Features/Tickets/Reopen/ReopenTicketRulesTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Reopen/ReopenTicketTests.cs) |
+| [CancelTicket](../backend/ServiceDesk.Application/Features/Tickets/Cancel/CancelTicketCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Tickets/Cancel/CancelTicketEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Tickets/Cancel/CancelTicketHandler.cs) | [CancelTicketRules](../backend/ServiceDesk.Application/Features/Tickets/Cancel/CancelTicketRules.cs) | [CancelTicketRules](../backend/Tests/ServiceDesk.UnitTests/Features/Tickets/Cancel/CancelTicketRulesTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Cancel/CancelTicketTests.cs) |
+
+Claim checks the agent role in the handler. The conditional update in [TicketRepository](../backend/ServiceDesk.Infrastructure/Features/Tickets/TicketRepository.cs) determines which agent wins a concurrent claim.
+
+## Chat
+
+| Operation | Entry | Handler | Decision | Unit | Integration |
+| --- | --- | --- | --- | --- | --- |
+| [CanJoinTicket](../backend/ServiceDesk.Application/Features/Chat/Access/CanJoinTicketQuery.cs) | [Hub](../backend/ServiceDesk.Api/Realtime/TicketHub.cs) | [Handler](../backend/ServiceDesk.Application/Features/Chat/Access/CanJoinTicketHandler.cs) | [ConversationAccess](../backend/ServiceDesk.Application/Features/Chat/ConversationAccess.cs) | [ConversationAccess](../backend/Tests/ServiceDesk.UnitTests/Features/Chat/ConversationAccessTests.cs) | [SignalR](../backend/Tests/ServiceDesk.IntegrationTests/Features/Realtime/SignalRTests.cs) |
+| [ListMessages](../backend/ServiceDesk.Application/Features/Chat/List/ListMessagesQuery.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Chat/List/ListMessagesEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Chat/List/ListMessagesHandler.cs) | [ConversationAccess](../backend/ServiceDesk.Application/Features/Chat/ConversationAccess.cs) | [ConversationAccess](../backend/Tests/ServiceDesk.UnitTests/Features/Chat/ConversationAccessTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Chat/List/ListMessagesTests.cs) |
+| [SendMessage](../backend/ServiceDesk.Application/Features/Chat/Send/SendMessageCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Chat/Send/SendMessageEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Chat/Send/SendMessageHandler.cs) | [SendMessageRules](../backend/ServiceDesk.Application/Features/Chat/Send/SendMessageRules.cs) | [SendMessageRules](../backend/Tests/ServiceDesk.UnitTests/Features/Chat/Send/SendMessageRulesTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Chat/Send/SendMessageTests.cs) |
+
+Sending uses the same [participant check](../backend/ServiceDesk.Application/Features/Chat/ConversationAccess.cs) as joining and reading. Participants keep access to history after resolution or cancellation. Sending checks membership before status and validates the trimmed text last.
+
+## Auth
+
+| Operation | Entry | Handler | Decision | Unit | Integration |
+| --- | --- | --- | --- | --- | --- |
+| [Login](../backend/ServiceDesk.Application/Features/Auth/Login/LoginCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Auth/Login/LoginEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Auth/Login/LoginHandler.cs) | In handler | — | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Auth/Login/LoginTests.cs) |
+| [GetCurrentUser](../backend/ServiceDesk.Application/Features/Auth/Me/GetCurrentUserQuery.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Auth/Me/GetCurrentUserEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Auth/Me/GetCurrentUserHandler.cs) | In handler | — | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Auth/Me/GetCurrentUserTests.cs) |
+
+Login normalizes the email before lookup. For changes to the session payload, compare the credit count and exposed fields with Billing in [AccountContractTests](../backend/Tests/ServiceDesk.IntegrationTests/Contracts/AccountContractTests.cs).
+
+## Notifications
+
+| Operation | Entry | Handler | Decision | Unit | Integration |
+| --- | --- | --- | --- | --- | --- |
+| [ListNotifications](../backend/ServiceDesk.Application/Features/Notifications/List/ListNotificationsQuery.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Notifications/List/ListNotificationsEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Notifications/List/ListNotificationsHandler.cs) | [Owner filter](../backend/ServiceDesk.Infrastructure/Features/Notifications/NotificationRepository.cs) | — | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Notifications/List/ListNotificationsTests.cs) |
+| [MarkNotificationRead](../backend/ServiceDesk.Application/Features/Notifications/MarkRead/MarkNotificationReadCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Notifications/MarkRead/MarkNotificationReadEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Notifications/MarkRead/MarkNotificationReadHandler.cs) | [Owner filter](../backend/ServiceDesk.Infrastructure/Features/Notifications/NotificationRepository.cs) | — | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Notifications/MarkRead/MarkNotificationReadTests.cs) |
+
+Both operations use the current user's ID. The repository limits the inbox to the latest 100 items and preserves the first read timestamp on retries.
+
+## Billing
+
+| Operation | Entry | Handler | Decision | Unit | Integration |
+| --- | --- | --- | --- | --- | --- |
+| [GetBillingStatus](../backend/ServiceDesk.Application/Features/Billing/GetBalance/GetBillingStatusQuery.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Billing/GetBalance/GetBillingStatusEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Billing/GetBalance/GetBillingStatusHandler.cs) | In handler | — | [AccountContract](../backend/Tests/ServiceDesk.IntegrationTests/Contracts/AccountContractTests.cs) |
+| [CreateCheckout](../backend/ServiceDesk.Application/Features/Billing/Checkout/CreateCheckoutCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Billing/Checkout/CreateCheckoutEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Billing/Checkout/CreateCheckoutHandler.cs) | In handler | [CheckoutReturnUrl](../backend/Tests/ServiceDesk.UnitTests/Features/Billing/CheckoutReturnUrlTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Billing/Checkout/CreateCheckoutTests.cs) |
+| [GetCheckoutStatus](../backend/ServiceDesk.Application/Features/Billing/GetCheckoutStatus/GetCheckoutStatusQuery.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Billing/GetCheckoutStatus/GetCheckoutStatusEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Billing/GetCheckoutStatus/GetCheckoutStatusHandler.cs) | In handler | — | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Billing/GetCheckoutStatus/GetCheckoutStatusTests.cs) |
+| [ProcessBillingWebhook](../backend/ServiceDesk.Application/Features/Billing/Webhook/ProcessBillingWebhookCommand.cs) | [HTTP](../backend/ServiceDesk.Api/Features/Billing/Webhook/ProcessBillingWebhookEndpoint.cs) | [Handler](../backend/ServiceDesk.Application/Features/Billing/Webhook/ProcessBillingWebhookHandler.cs) | [PaymentRules](../backend/ServiceDesk.Application/Features/Billing/Webhook/PaymentRules.cs) | [PaymentRules](../backend/Tests/ServiceDesk.UnitTests/Features/Billing/Webhook/PaymentRulesTests.cs) | [Tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Billing/Webhook/ProcessBillingWebhookTests.cs) |
+
+Checkout records the offer. Only a verified webhook can grant credits. Reading a receipt checks ownership and reports completion. For provider configuration, see [BillingSettingsTests](../backend/Tests/ServiceDesk.UnitTests/Features/Billing/BillingSettingsTests.cs).
+
+## Related workflows
+
+Use these checks alongside the operation suite. See the [regression guide](development.md) for commands and PostgreSQL isolation.
+
+| When changing | Also check | Why |
+| --- | --- | --- |
+| Ticket creation or webhook fulfillment | [Concurrent debit and grant](../backend/Tests/ServiceDesk.IntegrationTests/Features/Billing/Webhook/ProcessBillingWebhookTests.cs) | Both writes must survive when they target the same balance. |
+| Resolution or message sending | [Lock order](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Workflows/MessageAndResolutionTests.cs) and [conversation history](../backend/Tests/ServiceDesk.IntegrationTests/Features/Chat/Workflows/ConversationTests.cs) | The first writer determines whether the message can be sent. History remains readable. |
+| Reopening or cancellation | [Transactions](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Workflows/TicketActionTransactionsTests.cs) and [send rules](../backend/Tests/ServiceDesk.UnitTests/Features/Chat/Send/SendMessageRulesTests.cs) | Check duplicate actions, rollback on notification failure and whether participants can write again. Cancellation also competes with resolution. |
+| Ticket errors or status IDs | [Error precedence](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Workflows/TicketValidationTests.cs), [wire format](../backend/Tests/ServiceDesk.IntegrationTests/Contracts/TicketContractTests.cs) and [migrations](../backend/Tests/ServiceDesk.IntegrationTests/Persistence/DatabaseMigrationTests.cs) | Existing clients and stored tickets depend on stable representations. |
+| Ticket visibility or tracking | [Ticket queries](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Access/TicketQueryTests.cs) and [chat projections](../backend/Tests/ServiceDesk.IntegrationTests/Features/Chat/ChatQueryTests.cs) | Read paths and locked edits have different tracking requirements. |
+| Sessions and hub access | [Host isolation](../backend/Tests/ServiceDesk.IntegrationTests/Features/Auth/HostIsolationTests.cs) and [SignalR security](../backend/Tests/ServiceDesk.IntegrationTests/Features/Realtime/SignalRSecurityTests.cs) | Check token scope and expiry across transports. |
+| Live notifications | [Ticket routes](../backend/Tests/ServiceDesk.UnitTests/Features/Realtime/TicketEventRoutesTests.cs), [chat routes](../backend/Tests/ServiceDesk.UnitTests/Features/Realtime/ChatEventRoutesTests.cs) and [SignalR delivery](../backend/Tests/ServiceDesk.IntegrationTests/Features/Realtime/SignalRTests.cs) | Check the recipient groups separately from inbox persistence. |

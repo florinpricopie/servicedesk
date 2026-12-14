@@ -1,5 +1,5 @@
 using ServiceDesk.Application.Features.Chat.Models;
-using ServiceDesk.Application.Features.Notifications.Models;
+using ServiceDesk.Application.Features.Notifications.Contracts;
 
 namespace ServiceDesk.Application.Features.Chat.Send;
 

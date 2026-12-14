@@ -1,12 +1,12 @@
 using MediatR;
-using ServiceDesk.Application.Abstractions.Persistence;
-using ServiceDesk.Application.Abstractions.Security;
-using ServiceDesk.Application.Features.Auth;
+using ServiceDesk.Application.Features.Auth.Persistence;
 using ServiceDesk.Application.Features.Auth.Models;
+using ServiceDesk.Application.Features.Auth.Security;
+using ServiceDesk.Application.Features.Auth;
 
 namespace ServiceDesk.Application.Features.Auth.Login;
 
-public sealed class LoginHandler(IUserRepository users, IPasswordVerifier passwords) : IRequestHandler<LoginCommand, UserDto?>
+internal sealed class LoginHandler(IUserRepository users, IPasswordVerifier passwords) : IRequestHandler<LoginCommand, UserDto?>
 {
     public async Task<UserDto?> Handle(LoginCommand request, CancellationToken cancellationToken)
     {

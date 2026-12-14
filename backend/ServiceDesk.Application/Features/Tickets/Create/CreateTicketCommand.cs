@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using MediatR;
+using ServiceDesk.Application.Common.Identity;
+using ServiceDesk.Application.Common.Results;
 using ServiceDesk.Application.Features.Tickets.Models;
-using ServiceDesk.Application.Features.Tickets.Results;
 
 namespace ServiceDesk.Application.Features.Tickets.Create;
 
@@ -10,4 +10,6 @@ public sealed record CreateTicketCommand(
     string Description,
     string Category,
     string Priority,
-    ClaimsPrincipal User) : IRequest<TicketResult<TicketDto>>;
+    AuthenticatedUser User) : IRequest<Result<TicketDto, CreateTicketError>>;
+
+public enum CreateTicketError { Forbidden, InvalidTicket, NoCredits }

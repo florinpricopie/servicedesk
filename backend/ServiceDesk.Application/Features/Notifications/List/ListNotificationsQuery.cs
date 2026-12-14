@@ -1,7 +1,7 @@
-using System.Security.Claims;
 using MediatR;
-using ServiceDesk.Application.Features.Notifications.Models;
+using ServiceDesk.Application.Common.Identity;
+using ServiceDesk.Application.Features.Notifications.Contracts;
 
 namespace ServiceDesk.Application.Features.Notifications.List;
 
-public sealed record ListNotificationsQuery(ClaimsPrincipal User) : IRequest<IReadOnlyList<NotificationDto>>;
+public sealed record ListNotificationsQuery(AuthenticatedUser User) : IRequest<IReadOnlyList<NotificationDto>>;

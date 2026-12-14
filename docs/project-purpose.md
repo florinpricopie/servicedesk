@@ -4,15 +4,15 @@ ServiceDesk is a portfolio proof of concept for a support desk. I built it to br
 
 ## Lessons from a complete workflow
 
-A client opens a support request, an agent claims it, and they can exchange messages before the agent resolves it. React and TypeScript provide the workspace, ASP.NET Core handles the use cases, PostgreSQL stores the data, and SignalR delivers live updates.
+A client opens a support request, an agent claims it, and they can exchange messages before the agent resolves it. The agent can reopen the request to resume the conversation, and the client can cancel it while work is in progress. React and TypeScript provide the workspace, ASP.NET Core handles the use cases, PostgreSQL stores the data, and SignalR delivers live updates.
 
-The workflow makes design decisions visible. For instance, creating a ticket and consuming a support credit happen in one transaction so a failed request leaves the balance intact. A browser test uses separate client and agent sessions to check the workflow from sign-in through resolution. [Architecture](architecture.md) · [Browser test](../frontend/tests/e2e/workflows/support-workflow.spec.ts)
+The workflow makes design decisions visible. For instance, creating a ticket and consuming a support credit happen in one transaction so a failed request leaves the balance intact. A browser test uses separate client and agent sessions to check the workflow from sign-in through resolution, reopening and cancellation. [Architecture](architecture.md) · [Browser test](../frontend/tests/e2e/workflows/support-workflow.spec.ts)
 
 ## Where generative AI helps
 
 Generative AI can be cost-effective when the time it saves exceeds the time spent explaining the task, reviewing the output, and fixing mistakes. Clear module boundaries help keep that work manageable.
 
-For example, when changing how notifications handle a delayed response, I can give an assistant the notification module, the expected behavior, and the relevant tests. Those tests check that a live update survives a delayed refresh and that an old response cannot restore notifications after logout. This gives me a concrete way to review the change and catch regressions. [Notification tests](../frontend/tests/unit/notifications/slice.spec.ts)
+For example, when changing how notifications handle a delayed response, I can give an assistant the notification module, the expected behavior, and the relevant tests. Those tests check that a live update survives a delayed refresh and that an old response cannot restore notifications after logout. This gives me a concrete way to review the change and catch regressions. [Notification tests](../frontend/tests/unit/notifications/notificationsSlice.spec.ts)
 
 ## Working in a small team
 

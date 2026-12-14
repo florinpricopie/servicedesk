@@ -1,36 +1,35 @@
 using MediatR;
-using ServiceDesk.Application.Abstractions.Persistence;
-using ServiceDesk.Application.Features.Auth;
-using ServiceDesk.Application.Features.Tickets;
+using ServiceDesk.Application.Common.Persistence;
+using ServiceDesk.Application.Common.Results;
+using ServiceDesk.Application.Features.Notifications.Contracts;
+using ServiceDesk.Application.Features.Tickets.Persistence;
 using ServiceDesk.Application.Features.Tickets.Results;
-using ServiceDesk.Application.Features.Notifications;
+using ServiceDesk.Application.Features.Tickets;
 using ServiceDesk.Domain;
 
 namespace ServiceDesk.Application.Features.Tickets.Resolve;
 
-public sealed class ResolveTicketHandler(ITicketRepository tickets, INotificationRepository notifications, IUnitOfWork unitOfWork)
-    : IRequestHandler<ResolveTicketCommand, TicketResult<TicketChange>>
-{
-    public async Task<TicketResult<TicketChange>> Handle(ResolveTicketCommand request, CancellationToken cancellationToken)
-    {
-        if (!request.User.IsInRole("Agent")) return TicketResult<TicketChange>.Failure(TicketError.Forbidden);
-        if (request.Status != TicketStatus.Resolved) return TicketResult<TicketChange>.Failure(TicketError.InvalidStatus);
+using ResolveTicketResult = Result<TicketChange, ResolveTicketError>;
 
-        var agentId = CurrentUser.Id(request.User);
+internal sealed class ResolveTicketHandler(ITicketRepository tickets, INotificationWriter notifications, IUnitOfWork unitOfWork)
+    : IRequestHandler<ResolveTicketCommand, ResolveTicketResult>
+{
+    public async Task<ResolveTicketResult> Handle(ResolveTicketCommand request, CancellationToken cancellationToken)
+    {
+        if (ResolveTicketRules.Validate(request) is { } error)
+            return ResolveTicketResult.Failure(error);
+
         await using var transaction = await unitOfWork.BeginTransactionAsync(cancellationToken);
         var ticket = await tickets.FindForUpdateAsync(request.TicketId, cancellationToken);
-        if (ticket is null || ticket.AssignedToId != agentId) return TicketResult<TicketChange>.Failure(TicketError.NotFound);
-        if (ticket.StatusId != TicketStatus.InProgress) return TicketResult<TicketChange>.Failure(TicketError.NotInProgress);
+        if (ticket is null) return ResolveTicketResult.Failure(ResolveTicketError.NotFound);
+        if (ResolveTicketRules.CheckAssignmentAndStatus(ticket, request.User.Id) is { } conflict)
+            return ResolveTicketResult.Failure(conflict);
 
         ticket.StatusId = TicketStatus.Resolved;
         tickets.UpdateStatus(ticket);
-        var notification = new Notification
-        {
-            UserId = ticket.CreatedById, TicketId = ticket.Id, Message = "Your ticket has been resolved."
-        };
-        notifications.Insert(notification);
+        var notification = notifications.Create(ticket.CreatedById, ticket.Id, "Your ticket has been resolved.");
         await unitOfWork.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
-        return TicketResult<TicketChange>.Success(new TicketChange(ticket.ToDto(), notification.ToDto()));
+        return ResolveTicketResult.Success(new TicketChange(ticket.ToDto(), notification.ToDto()));
     }
 }

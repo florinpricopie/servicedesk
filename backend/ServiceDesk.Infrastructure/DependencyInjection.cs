@@ -1,30 +1,28 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using ServiceDesk.Application.Abstractions.Persistence;
-using ServiceDesk.Application.Abstractions.Security;
-using ServiceDesk.Application.Features.Chat;
-using ServiceDesk.Application.Features.Tickets;
-using ServiceDesk.Infrastructure.Auth;
-using ServiceDesk.Infrastructure.Chat;
-using ServiceDesk.Infrastructure.Notifications;
-using ServiceDesk.Infrastructure.Tickets;
-using ServiceDesk.Infrastructure.Users;
+using ServiceDesk.Application.Common.Persistence;
+using ServiceDesk.Infrastructure.Features.Auth;
+using ServiceDesk.Infrastructure.Features.Billing;
+using ServiceDesk.Infrastructure.Features.Chat;
+using ServiceDesk.Infrastructure.Features.Notifications;
+using ServiceDesk.Infrastructure.Features.Tickets;
 
 namespace ServiceDesk.Infrastructure;
 
 public static class DependencyInjection
 {
+    public static void ValidateInfrastructureSettings(this IServiceProvider services) =>
+        _ = services.GetRequiredService<StripeBillingSettings>();
+
     public static IServiceCollection AddInfrastructure(this IServiceCollection services, string connectionString)
     {
         services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
-        services.AddScoped<IPasswordVerifier, IdentityPasswordVerifier>();
-        services.AddScoped<ITicketRepository, TicketRepository>();
-        services.AddScoped<ITicketQueries, TicketQueries>();
-        services.AddScoped<IUserRepository, UserRepository>();
-        services.AddScoped<IMessageRepository, MessageRepository>();
-        services.AddScoped<IChatQueries, ChatQueries>();
-        services.AddScoped<INotificationRepository, NotificationRepository>();
         services.AddScoped<IUnitOfWork, EfUnitOfWork>();
+        services.AddAuth();
+        services.AddBilling();
+        services.AddChat();
+        services.AddNotifications();
+        services.AddTickets();
         return services;
     }
 }

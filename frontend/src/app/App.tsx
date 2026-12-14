@@ -1,11 +1,14 @@
 import { useCallback, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation, useNavigate } from 'react-router';
-import { LoginPage } from '../features/auth/LoginPage';
+import { LoginPage } from '../features/auth';
 import { Spinner } from '../shared/ui/Spinner';
 import { loginDestination, routes } from './routes';
 import { useApplicationSession } from './session/useApplicationSession';
 import { Workspace } from './workspace/Workspace';
-import { NotificationsRoute, RequestRoute, RequestsRoute, WorkspaceNotFound } from './workspace/WorkspaceContent';
+import { RequestsRoute } from './workspace/routes/RequestsRoute';
+import { RequestRoute } from './workspace/routes/RequestRoute';
+import { NotificationsRoute } from './workspace/routes/NotificationsRoute';
+import { WorkspaceNotFound } from './workspace/routes/WorkspaceNotFound';
 import styles from './App.module.css';
 
 function App() {

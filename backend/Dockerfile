@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404 AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405 AS build
 WORKDIR /src
 COPY ServiceDesk.Api/ServiceDesk.Api.csproj ServiceDesk.Api/
 COPY ServiceDesk.Application/ServiceDesk.Application.csproj ServiceDesk.Application/
@@ -8,7 +8,7 @@ RUN dotnet restore ServiceDesk.Api/ServiceDesk.Api.csproj
 COPY . ./
 RUN dotnet publish ServiceDesk.Api/ServiceDesk.Api.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS final
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080

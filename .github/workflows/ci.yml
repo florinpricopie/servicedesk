@@ -32,7 +32,7 @@ jobs:
       - name: Lint workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
       - name: Lint shell harnesses
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.12 scripts/smoke-compose.sh scripts/check-upgrade-compatibility.sh backend/docker/ef-entrypoint.sh
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.12 scripts/smoke-compose.sh frontend/scripts/run-browser-tests.sh scripts/check-upgrade-compatibility.sh backend/docker/ef-entrypoint.sh backend/Tests/check-architecture.sh
 
   backend:
     name: Backend
@@ -48,8 +48,14 @@ jobs:
           global-json-file: global.json
       - run: dotnet restore backend/ServiceDesk.sln
       - run: dotnet build backend/ServiceDesk.sln --configuration Release --no-restore
-      - name: Unit and PostgreSQL integration tests
-        run: dotnet test backend/ServiceDesk.sln --configuration Release --no-build --logger trx --results-directory "$PWD/artifacts/backend"
+      - name: Unit tests
+        run: dotnet test backend/Tests/ServiceDesk.UnitTests --configuration Release --no-build --logger trx --results-directory "$PWD/artifacts/backend"
+      - name: Architecture tests
+        run: dotnet test backend/Tests/ServiceDesk.ArchitectureTests --configuration Release --no-build --logger trx --results-directory "$PWD/artifacts/backend"
+      - name: Verify architecture tests reject a forbidden dependency
+        run: bash backend/Tests/check-architecture.sh
+      - name: Integration tests
+        run: dotnet test backend/Tests/ServiceDesk.IntegrationTests --configuration Release --no-build --logger trx --results-directory "$PWD/artifacts/backend"
       - name: Check EF model against migrations
         working-directory: backend
         run: |
@@ -87,6 +93,9 @@ jobs:
           PLAYWRIGHT_JUNIT_OUTPUT_FILE: ../artifacts/frontend/junit.xml
           PLAYWRIGHT_OUTPUT_DIR: ../artifacts/frontend/test-results
         run: npm run test:unit -- --reporter=line,junit
+      - name: React integration tests
+        working-directory: frontend
+        run: npm run test:integration -- --reporter=default --reporter=junit --outputFile.junit=../artifacts/frontend/integration.xml
       - name: Test results
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -117,3 +126,19 @@ jobs:
           path: artifacts/smoke
           if-no-files-found: ignore
           retention-days: 7
+
+  compatibility:
+    name: Upgrade from first public release
+    if: ${{ github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Upgrade, restart, backup and rollback
+        env:
+          UPGRADE_BASELINE_REF: 136fdc4eaae87479ac25958471676812b76ef8ed
+          UPGRADE_ROLLBACK_TARGET: TicketStatusDescriptors
+        run: ./scripts/check-upgrade-compatibility.sh

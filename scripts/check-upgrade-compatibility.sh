@@ -3,7 +3,7 @@
 set -eu
 
 root=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
-baseline=${UPGRADE_BASELINE_REF:?Set UPGRADE_BASELINE_REF to a previous application commit or tag available locally}
+baseline=${UPGRADE_BASELINE_REF:?Set UPGRADE_BASELINE_REF to a previous application revision available locally}
 rollback_target=${UPGRADE_ROLLBACK_TARGET:-InitialSchema}
 if ! git -C "$root" cat-file -e "$baseline^{commit}" 2>/dev/null; then
   printf 'Baseline commit or tag is unavailable locally (%s).\n' "$baseline" >&2

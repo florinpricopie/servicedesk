@@ -30,3 +30,15 @@ services:
 
   frontend:
     ports: !reset []
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - >-
+          fetch('http://127.0.0.1:5173/api/health', { signal: AbortSignal.timeout(2000) })
+          .then(response => { if (!response.ok) process.exitCode = 1; })
+          .catch(() => { process.exitCode = 1; });
+      interval: 2s
+      timeout: 3s
+      retries: 30

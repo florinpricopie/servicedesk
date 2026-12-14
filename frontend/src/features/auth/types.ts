@@ -1,9 +1,4 @@
-export type Role = 'Client' | 'Agent';
+import type { UserDto } from './api/contracts/userDto.js';
 
-export type User = {
-  id: number;
-  name: string;
-  email: string;
-  role: Role;
-  credits: number;
-};
+export type User = UserDto;
+export type Role = User['role'];

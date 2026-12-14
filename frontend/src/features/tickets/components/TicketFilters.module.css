@@ -56,6 +56,21 @@
   padding: 0 10px;
 }
 
+@media (max-width: 600px) {
+  .toolbar {
+    flex-wrap: wrap;
+  }
+
+  .search {
+    flex-basis: 100%;
+  }
+
+  .filter {
+    flex: 1;
+    min-width: 0;
+  }
+}
+
 @media (max-width: 360px) {
   .toolbar {
     flex-direction: column;

@@ -1,21 +1,16 @@
 import { gate } from '../../../support/async.js';
 import { expect, test, type Page, type Request } from '@playwright/test';
 import type { Message } from '../../../../src/features/chat/types.js';
+import { signIn } from '../../../support/signIn.js';
 import { waitForApp } from '../../../support/app.js';
-
-
-async function signIn(page: Page) {
-  await page.getByRole('button', { name: 'Sign in' }).click();
-  await expect(page.getByRole('heading', { name: 'My requests' })).toBeVisible();
-  await expect(page.getByText('Loading requests...')).toHaveCount(0);
-}
+import { messagePayload } from '../../../support/messages.js';
 
 async function openInvoice(page: Page) {
   await page.getByRole('row').filter({ hasText: 'Question about an invoice' }).click();
   await expect(page.getByLabel('Write a message')).toBeVisible();
 }
 
-const reply: Message = { id: 900001, ticketId: 0, authorId: 1, authorName: 'Demo Client', content: 'A delayed send completion', createdAt: '2026-11-13T10:00:00Z' };
+const reply: Message = { id: 900001, ticketId: 0, author: { id: 1, name: 'Demo Client' }, content: 'A delayed send completion', createdAt: '2026-11-13T10:00:00Z' };
 
 test('an in-flight chat message blocks resolution without showing it as in progress', async ({ page, request }) => {
   await waitForApp(request);
@@ -26,9 +21,7 @@ test('an in-flight chat message blocks resolution without showing it as in progr
     await route.fulfill({ status: 503, json: { message: 'The message could not be sent.' } });
   });
   try {
-    await page.goto('/');
-    await page.getByRole('button', { name: /^Agent / }).click();
-    await page.getByRole('button', { name: 'Sign in' }).click();
+    await signIn(page, 'Agent');
     await openInvoice(page);
     const resolve = page.getByRole('button', { name: 'Mark resolved' });
     await expect(resolve).toBeEnabled();
@@ -57,11 +50,11 @@ test('sending preserves a newer draft, navigation retains it, and logout clears 
     const id = Number(new URL(route.request().url()).pathname.split('/')[3]);
     ready = true;
     await send.promise;
-    await route.fulfill({ json: { ...reply, ticketId: id } });
+    await route.fulfill({ json: messagePayload({ ...reply, ticketId: id }) });
   });
   try {
     await page.goto('/');
-    await signIn(page);
+    await signIn(page, 'Client', { path: null });
     await openInvoice(page);
     const input = page.getByLabel('Write a message');
     await input.fill(reply.content);
@@ -79,7 +72,7 @@ test('sending preserves a newer draft, navigation retains it, and logout clears 
     await expect(input).toHaveValue('The next draft must survive');
     await page.getByRole('button', { name: 'Sign out' }).click();
     await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
-    await signIn(page);
+    await signIn(page, 'Client', { path: null });
     await openInvoice(page);
     await expect(input).toHaveValue('');
   } finally {
@@ -96,11 +89,11 @@ test('an old send cannot populate a new conversation after same-JWT login', asyn
     const id = Number(new URL(route.request().url()).pathname.split('/')[3]);
     ready = true;
     await send.promise;
-    await route.fulfill({ json: { ...reply, ticketId: id } });
+    await route.fulfill({ json: messagePayload({ ...reply, ticketId: id }) });
   });
   try {
     await page.goto('/');
-    await signIn(page);
+    await signIn(page, 'Client', { path: null });
     await openInvoice(page);
     await page.getByLabel('Write a message').fill(reply.content);
     await page.getByRole('button', { name: 'Send message' }).click();
@@ -114,7 +107,7 @@ test('an old send cannot populate a new conversation after same-JWT login', asyn
       const body = await response.json() as { user: unknown };
       await route.fulfill({ response, json: { ...body, token } });
     });
-    await signIn(page);
+    await signIn(page, 'Client', { path: null });
     await openInvoice(page);
     expect(await page.evaluate(() => localStorage.getItem('servicedesk_token'))).toBe(token);
     await page.getByLabel('Write a message').fill('Draft in the new session');
@@ -143,11 +136,11 @@ test('a delayed message snapshot cannot restore a previous visit to the same tic
     const id = Number(new URL(route.request().url()).pathname.split('/')[3]);
     ready = true;
     await snapshot.promise;
-    await route.fulfill({ json: [{ ...reply, ticketId: id, content: 'Snapshot from the previous visit' }] });
+    await route.fulfill({ json: [messagePayload({ ...reply, ticketId: id, content: 'Snapshot from the previous visit' })] });
   });
   try {
     await page.goto('/');
-    await signIn(page);
+    await signIn(page, 'Client', { path: null });
     await openInvoice(page);
     await expect.poll(() => ready).toBe(true);
     await page.getByRole('button', { name: 'All requests' }).click();
