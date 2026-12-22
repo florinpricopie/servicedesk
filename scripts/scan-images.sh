@@ -9,7 +9,8 @@ if [[ -z "${TRIVY_CACHE_DIR:-}" ]]; then trap 'rm -rf "$cache"' EXIT; fi
 reports=${SCAN_REPORTS:-artifacts/security}
 mkdir -p "$reports"
 scan() {
-  docker run --rm -v "$directory:/images:ro" -v "$cache:/root/.cache/trivy" \
+  docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e TRIVY_CACHE_DIR=/tmp/trivy \
+    -v "$directory:/images:ro" -v "$cache:/tmp/trivy" \
     "$scanner" image --no-progress --scanners vuln --severity HIGH,CRITICAL \
     --ignore-unfixed --exit-code 1 --format json --input "/images/$1.tar" > "$reports/$1.json"
 }
