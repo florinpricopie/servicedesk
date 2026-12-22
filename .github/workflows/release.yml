@@ -1,0 +1,142 @@
+name: Versioned release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Stable version to rehearse without publishing
+        required: true
+        default: v0.0.0
+        type: string
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' && github.repository == 'florinpricopie/servicedesk' &&
+       github.event.repository.visibility == 'public' && github.ref_type == 'tag' &&
+       github.event.created && !github.event.deleted && !github.event.forced)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - name: Validate the requested version and public tag
+        id: version
+        env:
+          REQUESTED: ${{ inputs.version }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            REQUESTED=$GITHUB_REF_NAME
+            test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          fi
+          [[ "$REQUESTED" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || exit 1
+          echo "version=$REQUESTED" >> "$GITHUB_OUTPUT"
+
+  validate:
+    needs: verify
+    permissions:
+      contents: read
+      actions: read
+      security-events: write
+    uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.verify.outputs.version }}
+
+  assemble:
+    needs: [verify, validate]
+    if: needs.validate.outputs.summary == 'success'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - &checkout
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: verified-linux-*
+          merge-multiple: true
+          path: dist
+      - name: Verify the transfer and assemble release assets
+        env:
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          for arch in amd64 arm64; do
+            (cd dist && sha256sum "servicedesk-$VERSION-linux-$arch.tar.gz" | cmp - "$arch.sha256")
+          done
+          python3 .github/scripts/bundle.py assemble "$VERSION" dist
+          cat dist/RELEASE.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: release-${{ needs.verify.outputs.version }}
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+            dist/RELEASE.md
+          compression-level: 0
+          if-no-files-found: error
+          overwrite: true
+          retention-days: 7
+
+  images:
+    needs: [verify, assemble]
+    if: &publish >-
+      github.event_name == 'push' && github.repository == 'florinpricopie/servicedesk' &&
+      github.event.repository.visibility == 'public' && github.ref_type == 'tag' &&
+      github.event.created && !github.event.deleted && !github.event.forced &&
+      github.ref_name == needs.verify.outputs.version
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      backend: ${{ steps.publish.outputs.backend }}
+      frontend: ${{ steps.publish.outputs.frontend }}
+    steps:
+      - *checkout
+      - &download
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: release-${{ needs.verify.outputs.version }}
+          path: dist
+      - id: publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/publish-images.sh dist
+
+  release:
+    needs: [verify, images]
+    if: *publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - *download
+      - name: Create the release with verified assets
+        working-directory: dist
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BACKEND: ${{ needs.images.outputs.backend }}
+          FRONTEND: ${{ needs.images.outputs.frontend }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$(gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_REF_NAME" --jq .sha)"
+          sha256sum --check SHA256SUMS
+          printf '\n### Verified images\n\n- %s\n- %s\n' "$BACKEND" "$FRONTEND" >> RELEASE.md
+          gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "ServiceDesk $GITHUB_REF_NAME" --notes-file RELEASE.md --generate-notes SHA256SUMS servicedesk-*.tar.gz

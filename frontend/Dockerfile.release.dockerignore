@@ -1,0 +1,10 @@
+**
+!frontend/package*.json
+!frontend/index.html
+!frontend/tsconfig*.json
+!frontend/vite.config.ts
+!frontend/scripts/**
+!frontend/src/**
+!frontend/nginx.conf
+!backend/ServiceDesk.Domain/Enums/TicketStatus.cs
+!backend/ServiceDesk.Infrastructure/Persistence/StaticData/DescriptorData.cs

@@ -27,3 +27,16 @@ Logout and token expiry clear session state and close the live connection. On re
 ## Ticket status
 
 The [backend enum](../backend/ServiceDesk.Domain/Enums/TicketStatus.cs) defines stable numeric IDs, and the [descriptor seed data](../backend/ServiceDesk.Infrastructure/Persistence/StaticData/DescriptorData.cs) defines their codes and labels. EF migrations manage the catalog and its foreign key. The frontend build checks that the generated TypeScript contract matches the backend. The four statuses are Open, In progress, Resolved and Cancelled.
+
+## Design decisions
+
+Each record starts with a problem in ServiceDesk and links to the code and tests behind the decision.
+
+| Question | Decision |
+| --- | --- |
+| What happens to a credit if ticket creation fails? | [001 · One API and one database](decisions/001-clean-architecture.md) |
+| Who decides whether a ticket can reopen? | [002 · Rules beside the action](decisions/002-anemic-domain-model.md) |
+| Where should a new ticket action go? | [003 · Vertical slices](decisions/003-vertical-slices.md) |
+| What if a client cancels while an agent resolves? | [004 · Transactions and live updates](decisions/004-transactions-and-realtime.md) |
+| How can Chat lock a ticket without gaining permission to claim it? | [005 · Feature contracts](decisions/005-module-boundaries.md) |
+| Can a slow refresh undo a live notification? | [006 · Frontend state ownership](decisions/006-frontend-state.md) |

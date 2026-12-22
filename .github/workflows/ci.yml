@@ -2,6 +2,15 @@ name: CI
 
 on:
   push:
+    branches: ["**"]
+  workflow_call:
+    inputs:
+      version:
+        type: string
+        default: ''
+    outputs:
+      summary:
+        value: ${{ jobs.summary.outputs.result }}
   pull_request:
   workflow_dispatch:
 
@@ -9,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: validation-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -22,17 +31,22 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: npm
           cache-dependency-path: .github/package-lock.json
       - run: npm ci --prefix .github
+      - run: node .github/scripts/check-docs.mjs
+        env:
+          PUBLIC_REPOSITORY: ${{ github.event.repository.visibility == 'public' }}
+      - name: Check .NET version alignment
+        run: python3 .github/scripts/check-dotnet.py
       - run: npm test --prefix .github
       - name: Lint workflows
         run: docker run --rm -v "$PWD:/repo:ro" -w /repo rhysd/actionlint:1.7.12 -color
       - name: Lint shell harnesses
-        run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.12 scripts/smoke-compose.sh frontend/scripts/run-browser-tests.sh scripts/check-upgrade-compatibility.sh backend/docker/ef-entrypoint.sh backend/Tests/check-architecture.sh
+        run: docker run --rm -v "$PWD:/repo:ro" -w /repo --entrypoint shellcheck rhysd/actionlint:1.7.12 .github/scripts/*.sh scripts/scan-images.sh scripts/smoke-compose.sh frontend/scripts/run-browser-tests.sh scripts/check-upgrade-compatibility.sh backend/docker/ef-entrypoint.sh backend/Tests/check-architecture.sh
 
   backend:
     name: Backend
@@ -46,16 +60,23 @@ jobs:
       - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
         with:
           global-json-file: global.json
-      - run: dotnet restore backend/ServiceDesk.sln
+      - name: Record direct and transitive NuGet findings
+        run: |
+          mkdir -p artifacts/backend
+          dotnet restore backend/ServiceDesk.sln -p:NuGetAudit=true -p:NuGetAuditMode=all
+          dotnet list backend/ServiceDesk.sln package --vulnerable --include-transitive --no-restore --format json > artifacts/backend/nuget.json
+          jq -e '(.projects | length > 0) and ([.projects[].frameworks[]? | (.topLevelPackages[]?,.transitivePackages[]?) | .vulnerabilities[]?] | length == 0)' artifacts/backend/nuget.json
+      - run: dotnet restore --force backend/ServiceDesk.sln -p:NuGetAudit=true -p:NuGetAuditMode=all -warnaserror:NU1900,NU1901,NU1902,NU1903,NU1904
       - run: dotnet build backend/ServiceDesk.sln --configuration Release --no-restore
       - name: Unit tests
-        run: dotnet test backend/Tests/ServiceDesk.UnitTests --configuration Release --no-build --logger trx --results-directory "$PWD/artifacts/backend"
+        run: dotnet test backend/Tests/ServiceDesk.UnitTests --configuration Release --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory "$PWD/artifacts/backend/unit"
       - name: Architecture tests
         run: dotnet test backend/Tests/ServiceDesk.ArchitectureTests --configuration Release --no-build --logger trx --results-directory "$PWD/artifacts/backend"
       - name: Verify architecture tests reject a forbidden dependency
         run: bash backend/Tests/check-architecture.sh
       - name: Integration tests
-        run: dotnet test backend/Tests/ServiceDesk.IntegrationTests --configuration Release --no-build --logger trx --results-directory "$PWD/artifacts/backend"
+        run: dotnet test backend/Tests/ServiceDesk.IntegrationTests --configuration Release --no-build --collect:"XPlat Code Coverage" --logger trx --results-directory "$PWD/artifacts/backend/integration"
+      - run: python3 .github/scripts/coverage.py artifacts/backend
       - name: Check EF model against migrations
         working-directory: backend
         run: |
@@ -79,7 +100,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: '22'
           cache: npm
@@ -95,7 +116,7 @@ jobs:
         run: npm run test:unit -- --reporter=line,junit
       - name: React integration tests
         working-directory: frontend
-        run: npm run test:integration -- --reporter=default --reporter=junit --outputFile.junit=../artifacts/frontend/integration.xml
+        run: npm run test:integration -- --coverage --coverage.thresholds.lines=60 --coverage.thresholds.branches=45 --coverage.thresholds.functions=60 --coverage.reporter=cobertura --coverage.reporter=text-summary --coverage.reportsDirectory=../artifacts/frontend/coverage --reporter=default --reporter=junit --outputFile.junit=../artifacts/frontend/integration.xml
       - name: Test results
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
@@ -105,40 +126,211 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  browser:
-    name: Compose browser tests
-    if: ${{ github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch' }}
+  audit:
+    name: npm security reports
+    if: github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: bash .github/scripts/audit.sh
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: npm-audit
+          path: artifacts/security/*.json
+          retention-days: 7
+          if-no-files-found: error
+
+  browser:
+    name: Compose browser tests
+    if: ${{ github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch' }}
+    strategy: &platforms
+      fail-fast: false
+      matrix:
+        arch: ${{ fromJSON(inputs.version && '["amd64","arm64"]' || '["amd64"]') }}
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env: &bundle
+      VERSION: ${{ inputs.version || format('demo-{0}', github.sha) }}
+      ARCH: ${{ matrix.arch }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3
+      - name: Build backend image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: ./backend
+          file: ./backend/Dockerfile
+          load: true
+          tags: servicedesk-ci/backend:${{ env.VERSION }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=backend-${{ matrix.arch }}
+          cache-to: type=gha,scope=backend-${{ matrix.arch }},mode=max,ignore-error=true
+      - name: Build frontend image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6
+        with:
+          context: .
+          file: ./frontend/Dockerfile.release
+          load: true
+          tags: servicedesk-ci/frontend:${{ env.VERSION }}-${{ matrix.arch }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=frontend-${{ matrix.arch }}
+          cache-to: type=gha,scope=frontend-${{ matrix.arch }},mode=max,ignore-error=true
+      - name: Save and scan runtime images
+        run: |
+          mkdir -p images
+          for service in backend frontend; do
+            docker save -o "images/$service.tar" "servicedesk-ci/$service:$VERSION-$ARCH"
+          done
+          bash scripts/scan-images.sh images
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: trivy-${{ matrix.arch }}
+          path: artifacts/security/*.json
+          retention-days: 7
+          if-no-files-found: error
       - name: Browser, realtime and support workflow
         env:
+          IMAGE_PREFIX: servicedesk-ci
+          RELEASE_TAG: ${{ env.VERSION }}-${{ matrix.arch }}
           SMOKE_ARTIFACTS_DIR: ${{ github.workspace }}/artifacts/smoke
         run: ./scripts/smoke-compose.sh
+      - name: Package demo
+        run: python3 .github/scripts/bundle.py package "$VERSION" images "$ARCH"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: candidate-${{ matrix.arch }}
+          path: images/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+          retention-days: 1
       - name: Test results and failure diagnostics
         if: ${{ always() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: compose-tests
+          name: compose-tests-${{ matrix.arch }}
           path: artifacts/smoke
           if-no-files-found: ignore
           retention-days: 7
 
+  verify-demo:
+    if: github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch'
+    needs: browser
+    strategy: *platforms
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    env: *bundle
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: candidate-${{ matrix.arch }}
+          path: demo
+      - name: Load and run the archived demo on a fresh runner
+        run: bash .github/scripts/verify-demo.sh "demo/servicedesk-$VERSION-linux-$ARCH.tar.gz" "$VERSION" "$ARCH"
+      - name: Record the verified archive digest
+        run: cd demo && sha256sum -- *.tar.gz > "$ARCH.sha256"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-linux-${{ matrix.arch }}
+          path: demo/
+          retention-days: 7
+          overwrite: true
+          compression-level: 0
+          if-no-files-found: error
+
   compatibility:
-    name: Upgrade from first public release
+    name: Database compatibility (${{ matrix.baseline.name }})
     if: ${{ github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        baseline:
+          - name: first-public-snapshot
+            ref: 136fdc4eaae87479ac25958471676812b76ef8ed
+            rollback: TicketStatusDescriptors
+          - name: previous-public-snapshot
+            ref: 6e2bc9fe95eb1acf4b052d5078add1b4a4b813c8
+            rollback: CancelledTicketStatus
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Upgrade, restart, backup and rollback
+      - name: Upgrade, restart, backup/restore and rollback
         env:
-          UPGRADE_BASELINE_REF: 136fdc4eaae87479ac25958471676812b76ef8ed
-          UPGRADE_ROLLBACK_TARGET: TicketStatusDescriptors
+          UPGRADE_BASELINE_REF: ${{ matrix.baseline.ref }}
+          UPGRADE_ROLLBACK_TARGET: ${{ matrix.baseline.rollback }}
         run: ./scripts/check-upgrade-compatibility.sh
+
+  codeql:
+    name: CodeQL (${{ matrix.language }})
+    if: github.event.repository.visibility == 'public'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      security-events: write
+      actions: read
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [csharp, javascript-typescript]
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        if: matrix.language == 'csharp'
+        with:
+          global-json-file: global.json
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: ${{ matrix.language == 'csharp' && 'manual' || 'none' }}
+      - if: matrix.language == 'csharp'
+        run: dotnet build backend/ServiceDesk.sln -c Release
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4
+        with:
+          category: /language:${{ matrix.language }}
+
+  summary:
+    name: CI summary
+    needs: [workflow-policy, audit, backend, frontend, browser, verify-demo, compatibility, codeql]
+    if: always() && (github.event.repository.visibility == 'public' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    outputs:
+      result: ${{ steps.gate.outcome }}
+    steps:
+      - id: gate
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+          PUBLIC: ${{ github.event.repository.visibility == 'public' }}
+        run: |
+          jq -r 'to_entries[] | "- \(.key) → \(.value.result)"' <<< "$RESULTS" >> "$GITHUB_STEP_SUMMARY"
+          jq -e --argjson public "$PUBLIC" '
+            all(to_entries[];
+              if .key == "codeql" and ($public | not) then .value.result == "skipped"
+              else .value.result == "success" end)' <<< "$RESULTS"

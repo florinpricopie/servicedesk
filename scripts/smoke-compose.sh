@@ -10,6 +10,9 @@ artifact_dir=''
 : > "$env_file"
 
 compose() {
+  if [ -n "${RELEASE_TAG:-}" ]; then
+    set -- -f "$root/docker-compose.release.yml" "$@"
+  fi
   COMPOSE_PROFILES='' docker compose --project-name "$project" --env-file "$env_file" \
     -f "$root/docker-compose.yml" -f "$root/docker-compose.smoke.yml" "$@"
 }
@@ -38,7 +41,11 @@ if [ -n "${SMOKE_ARTIFACTS_DIR:-}" ]; then
   artifact_dir=$(CDPATH='' cd -- "$SMOKE_ARTIFACTS_DIR" && pwd)
 fi
 
-compose up --build --detach --wait
+if [ -n "${RELEASE_TAG:-}" ]; then
+  compose up --no-build --detach --wait
+else
+  compose up --build --detach --wait
+fi
 compose exec -T db psql --username servicedesk_smoke --dbname servicedesk_smoke --file=- < "$root/scripts/browser-test-fixtures.sql"
 frontend_id=$(compose ps --quiet frontend)
 if [ -z "$frontend_id" ]; then
@@ -46,7 +53,7 @@ if [ -z "$frontend_id" ]; then
   exit 1
 fi
 
-# The browser runs in the frontend's network namespace. It sees Vite on
+# The browser runs in the frontend's network namespace. It sees the UI on
 # localhost, without exposing the temporary application to a host port.
 # Copy sources into the disposable runner; only optional reports are persisted.
 set -- --network "container:$frontend_id" \

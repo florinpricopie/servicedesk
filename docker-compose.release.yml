@@ -1,0 +1,13 @@
+# Local demo overlay. Use with docker-compose.yml and --no-build.
+services:
+  backend:
+    build: !reset null
+    image: ${IMAGE_PREFIX:-ghcr.io/florinpricopie/servicedesk}/backend:${RELEASE_TAG:?Set RELEASE_TAG}
+  frontend:
+    build: !reset null
+    image: ${IMAGE_PREFIX:-ghcr.io/florinpricopie/servicedesk}/frontend:${RELEASE_TAG:?Set RELEASE_TAG}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:5173/api/health | grep -q ok"]
+      interval: 2s
+      timeout: 3s
+      retries: 30

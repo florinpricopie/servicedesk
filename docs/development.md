@@ -44,11 +44,15 @@ After adding a ticket status or editing its descriptor, regenerate the TypeScrip
 npm run generate:statuses --prefix frontend
 ```
 
-The [upgrade harness](../scripts/check-upgrade-compatibility.sh) runs the first public release against a disposable database, upgrades it, and checks restart, backup, restore and rollback. CI runs this check against the public baseline. To run it locally, use a clone that has the first public commit.
+The [upgrade harness](../scripts/check-upgrade-compatibility.sh) uses disposable databases. With a full clone, test both public snapshots. The first run applies and rolls back the cancellation migration. The second checks that the previous application still works after restart and restore on the same schema.
 
 ```sh
 UPGRADE_BASELINE_REF=136fdc4eaae87479ac25958471676812b76ef8ed \
 UPGRADE_ROLLBACK_TARGET=TicketStatusDescriptors \
+./scripts/check-upgrade-compatibility.sh
+
+UPGRADE_BASELINE_REF=6e2bc9fe95eb1acf4b052d5078add1b4a4b813c8 \
+UPGRADE_ROLLBACK_TARGET=CancelledTicketStatus \
 ./scripts/check-upgrade-compatibility.sh
 ```
 

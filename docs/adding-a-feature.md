@@ -20,6 +20,15 @@ The example below follows **Reopen request**. The assigned agent can move a reso
 
 For parallel work, agree on the route, payload, and event recipients before splitting the backend and frontend. Coordinate edits to shared files such as endpoint registration, event routing, and the frontend action map. If persistence changes, have one person generate the EF migration after integrating the model changes. When the ticket status catalog changes, keep the existing IDs stable and regenerate the TypeScript contract. Reopen reuses `InProgress`, so it needs no new status or migration. [Migration and contract commands](development.md#database)
 
+## What if the agent submits twice?
+
+Two requests can reach the API before the first response reaches the browser. Disabling the button only helps in that browser.
+
+1. The first request locks the resolved ticket, moves it to In progress and commits one notification.
+2. The second request acquires the lock and reads the updated status. The reopen rule rejects it with a conflict. The API returns `409` and sends no second notification.
+
+In [the transaction suite](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Workflows/TicketActionTransactionsTests.cs), `Duplicate_action_requests_commit_one_notification` holds the ticket lock until both requests are waiting. This makes the overlap repeatable without guessing how long either request takes. For another action, decide what a retry should return and check both the HTTP responses and the stored result. See [the transaction decision](decisions/004-transactions-and-realtime.md).
+
 ## Verify the behavior
 
 Use unit tests for pure rules, PostgreSQL integration tests for permissions and competing writes, and React integration tests for pending states and API errors. Use a two-session browser test when both participants need to see the result. For Reopen, check the wrong role, competing requests, notification rollback, and a frontend retry after a conflict. [Rules tests](../backend/Tests/ServiceDesk.UnitTests/Features/Tickets/Reopen/ReopenTicketRulesTests.cs) · [Transaction tests](../backend/Tests/ServiceDesk.IntegrationTests/Features/Tickets/Workflows/TicketActionTransactionsTests.cs) · [React test](../frontend/tests/integration/tickets/reopenTicket.spec.tsx) · [Browser workflow](../frontend/tests/e2e/workflows/support-workflow.spec.ts)

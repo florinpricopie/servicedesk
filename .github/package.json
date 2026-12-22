@@ -7,6 +7,8 @@
   },
   "devDependencies": {
     "@actions/expressions": "0.3.61",
+    "github-slugger": "^2.0.0",
+    "markdown-it": "^15.2.0",
     "yaml": "2.9.1"
   }
 }

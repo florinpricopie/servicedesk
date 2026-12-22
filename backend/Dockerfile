@@ -8,7 +8,7 @@ RUN dotnet restore ServiceDesk.Api/ServiceDesk.Api.csproj
 COPY . ./
 RUN dotnet publish ServiceDesk.Api/ServiceDesk.Api.csproj -c Release -o /app/publish --no-restore
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.16 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble-chiseled-extra AS final
 WORKDIR /app
 ENV ASPNETCORE_URLS=http://+:8080
 EXPOSE 8080
